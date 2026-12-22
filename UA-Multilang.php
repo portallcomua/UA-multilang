@@ -507,6 +507,7 @@ final class UA_Multilang_GitHub_Updater {
 	const REPO = 'portallcomua/UA-multilang';
 	const CACHE = 'ua_multilang_latest_release';
 	const PLUGIN = 'UA-Multilang/UA-Multilang.php';
+	private static $cache = null;
 
 	public static function init() {
 		add_filter( 'update_plugins_github.com', array( __CLASS__, 'native_update' ), 10, 4 );
@@ -518,17 +519,63 @@ final class UA_Multilang_GitHub_Updater {
 	}
 
 	private static function release() {
+		if ( is_array( self::$cache ) ) { return self::$cache; }
 		$cached = get_transient( self::CACHE );
-		if ( false !== $cached ) { return $cached; }
+		if ( is_array( $cached ) && ! empty( $cached['tag_name'] ) ) {
+			self::$cache = $cached;
+			return $cached;
+		}
 		$url = 'https://api.github.com/repos/' . self::REPO . '/releases/latest';
-		$response = wp_remote_get( $url, array( 'timeout' => 12, 'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'UA-Multilang-WordPress-Updater' ) ) );
-		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) { return array(); }
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $data ) || empty( $data['tag_name'] ) || ! empty( $data['draft'] ) || ! empty( $data['prerelease'] ) ) { return array(); }
+		$args = array(
+			'timeout' => 20,
+			'redirection' => 3,
+			'headers' => array(
+				'Accept' => 'application/vnd.github+json',
+				'User-Agent' => 'UA-Multilang-WordPress-Updater',
+				'X-GitHub-Api-Version' => '2022-11-28',
+			),
+		);
+		$response = wp_remote_get( $url, $args );
+		$data = array();
+		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+			$decoded = json_decode( wp_remote_retrieve_body( $response ), true );
+			if ( is_array( $decoded ) ) { $data = $decoded; }
+		}
+		// Fallback: GitHub's public release page may still work when API rate limits are reached.
+		if ( empty( $data['tag_name'] ) ) {
+			$page = wp_remote_get( 'https://github.com/' . self::REPO . '/releases/latest', array(
+				'timeout' => 20,
+				'redirection' => 5,
+				'headers' => array( 'Accept' => 'text/html', 'User-Agent' => 'UA-Multilang-WordPress-Updater' ),
+			) );
+			if ( ! is_wp_error( $page ) && 200 === (int) wp_remote_retrieve_response_code( $page ) ) {
+				$html = (string) wp_remote_retrieve_body( $page );
+				$repo_q = preg_quote( self::REPO, '~' );
+				if ( preg_match( '~/' . $repo_q . '/releases/tag/([^"?#/<>]+)~i', $html, $match ) ) {
+					$tag = rawurldecode( html_entity_decode( $match[1], ENT_QUOTES, 'UTF-8' ) );
+					$version = ltrim( $tag, 'vV' );
+					if ( preg_match( '/^\d+(?:\.\d+){1,3}(?:[-+][a-zA-Z0-9.-]+)?$/', $version ) ) {
+						$encoded_tag = rawurlencode( $tag );
+						$data = array(
+							'tag_name' => $tag,
+							'html_url' => 'https://github.com/' . self::REPO . '/releases/tag/' . $encoded_tag,
+							'zipball_url' => 'https://github.com/' . self::REPO . '/archive/refs/tags/' . $encoded_tag . '.zip',
+							'assets' => array( array(
+								'name' => 'ua-multilang.zip',
+								'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang.zip',
+							) ),
+						);
+					}
+				}
+			}
+		}
+		if ( empty( $data['tag_name'] ) || ! empty( $data['draft'] ) || ! empty( $data['prerelease'] ) ) {
+			return array();
+		}
+		self::$cache = $data;
 		set_transient( self::CACHE, $data, 15 * MINUTE_IN_SECONDS );
 		return $data;
 	}
-
 	private static function version( $release ) {
 		return isset( $release['tag_name'] ) ? ltrim( sanitize_text_field( $release['tag_name'] ), 'vV' ) : '';
 	}
