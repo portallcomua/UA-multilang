@@ -49,6 +49,9 @@ final class UA_Multilang {
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'wp_head', array( $this, 'print_hreflang' ), 2 );
+		add_filter( 'wpseo_canonical', array( $this, 'filter_seo_canonical' ) );
+		add_filter( 'rank_math/frontend/canonical', array( $this, 'filter_seo_canonical' ) );
+		add_filter( 'redirect_canonical', array( $this, 'disable_english_redirect' ), 10, 2 );
 		add_shortcode( 'ua_multilang_switcher', array( $this, 'switcher_shortcode' ) );
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
 		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
@@ -292,11 +295,17 @@ final class UA_Multilang {
 			'uk' => array( 'flag' => '🇺🇦', 'name' => 'Українська', 'code' => 'UK' ),
 			'en' => array( 'flag' => '🇬🇧', 'name' => 'English', 'code' => 'EN' ),
 		);
+		if ( 'dropdown' === $style ) {
+			$html = '<label class="ua-multilang-switcher-label"><span class="screen-reader-text">' . esc_html__( 'Language', 'ua-multilang' ) . '</span><select class="ua-multilang-switcher" onchange="if(this.value){window.location.href=this.value}">';
+			$html .= '<option value="' . esc_url( $uk_url ) . '"' . selected( $current, 'uk', false ) . '>🇺🇦 Українська</option>';
+			$html .= '<option value="' . esc_url( $en_url ) . '"' . selected( $current, 'en', false ) . '>🇬🇧 English</option>';
+			return $html . '</select></label>';
+		}
 		$html = '<nav class="ua-multilang-switcher" aria-label="' . esc_attr__( 'Language', 'ua-multilang' ) . '">';
 		foreach ( array( 'uk', 'en' ) as $lang ) {
 			if ( 'en' === $lang && ! $has_en ) { continue; }
 			$url = 'en' === $lang ? $en_url : $uk_url;
-			$label = 'flags' === $style ? $labels[ $lang ]['flag'] : ( 'codes' === $style ? $labels[ $lang ]['code'] : ( 'dropdown' === $style ? $labels[ $lang ]['code'] : $labels[ $lang ]['flag'] . ' ' . $labels[ $lang ]['name'] ) );
+			$label = 'flags' === $style ? $labels[ $lang ]['flag'] : ( 'codes' === $style ? $labels[ $lang ]['code'] : $labels[ $lang ]['flag'] . ' ' . $labels[ $lang ]['name'] );
 			$html .= '<a href="' . esc_url( $url ) . '" hreflang="' . esc_attr( $lang ) . '"' . ( $current === $lang ? ' aria-current="page"' : '' ) . '>' . esc_html( $label ) . '</a> ';
 		}
 		return $html . '</nav>';
@@ -315,6 +324,18 @@ final class UA_Multilang {
 		if ( 'en' === $this->request_language ) {
 			echo "<link rel=\"canonical\" href=\"" . esc_url( $en ) . "\" />\n";
 		}
+	}
+
+
+	public function filter_seo_canonical( $canonical ) {
+		if ( 'en' === $this->request_language && is_singular( array( 'post', 'page' ) ) ) {
+			return trailingslashit( get_permalink( get_queried_object_id() ) ) . 'en/';
+		}
+		return $canonical;
+	}
+
+	public function disable_english_redirect( $redirect, $requested ) {
+		return 'en' === $this->request_language ? false : $redirect;
 	}
 
 	public function ajax_generate_translation() {
