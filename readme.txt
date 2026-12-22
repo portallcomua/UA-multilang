@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,17 +23,17 @@ Features:
 * hreflang and canonical support.
 * English translation sitemap.
 * Compatibility filters for Yoast SEO and Rank Math.
-* Optional automatic AI translation with the site's own OpenAI API key.
-* The WordPress.org Free edition never expires. The separate PRO edition includes a 7-day full-featured trial. Saved translations remain public after the trial; new AI generation and automatic translation updates require an active PRO license.
-* PRO license and checkout handled by UA Project Manager PayBox; no Freemius SDK is bundled.
+* Optional AI translation uses the centrally configured provider in UA Project Manager; no API key is entered in this plugin.
+* Free and PRO features, limits, plan descriptions, pricing and the upgrade destination are loaded from the central UA Project Manager project. The plugin shows the remaining Free allowance when a limit is configured there.
+* PRO access, checkout and product information are managed centrally by UA Project Manager PayBox; no Freemius SDK is bundled.
 
 == Installation ==
 
 1. Upload and activate UA Multilang.
 2. Open Settings -> UA Multilang.
-3. Add your OpenAI API key if you want to use AI translation.
-4. Add the [ua_multilang_switcher] shortcode where you want the language selector to appear.
-5. Configure the PayBox service with the slug ua-multilang in UA Project Manager to sell lifetime PRO licenses.
+3. Configure the Free and PRO plans, feature descriptions, limits, price and product page in the ua-multilang project in UA Project Manager.
+4. Configure the AI provider centrally in UA Project Manager if you want to use AI translation.
+5. Add the [ua_multilang_switcher] shortcode where you want the language selector to appear.
 
 == Frequently Asked Questions ==
 
@@ -45,23 +45,25 @@ No. The English translation is stored as metadata on the original WordPress post
 
 The original Ukrainian URL remains unchanged. The English version uses /en/ at the end of the URL.
 
-= What happens after the 7-day PRO trial? =
+= Where are Free and PRO plans configured? =
 
-Existing English translations remain visible. New AI translations and automatic translation refreshes are paused until a lifetime PRO license is activated.
+In the UA Multilang project in UA Project Manager. The plugin reads plan descriptions, features, limits, pricing and the product page from the central project record.
 
-= What does the PRO license cover? =
+= Where do I configure the AI provider? =
 
-One production domain. Localhost is allowed for development and testing. There are no multi-site bundles or subscriptions.
-
-= Do I need an AI API key? =
-
-Yes, AI translation uses the site's own OpenAI API key. API usage is billed by the AI provider separately from the UA Multilang license.
+AI provider settings and API credentials are managed centrally in UA Project Manager. No API key field is shown in UA Multilang.
 
 = Does the plugin use Freemius SDK? =
 
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.0.2 =
+* Localized the administration interface for Ukrainian WordPress sites.
+* Removed plugin-local purchase, license and AI key settings; loaded plans, pricing and product link from UA Project Manager.
+* Added the Free allowance counter using the centrally configured Free plan limit.
+* Use the central UA Project Manager AI provider settings.
 
 = 1.0.0 =
 * Initial Ukrainian and English virtual language versions.
