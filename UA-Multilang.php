@@ -784,7 +784,7 @@ final class UA_Multilang_GitHub_Updater {
 							'html_url' => 'https://github.com/' . self::REPO . '/releases/tag/' . $encoded_tag,
 							'zipball_url' => 'https://github.com/' . self::REPO . '/archive/refs/tags/' . $encoded_tag . '.zip',
 							'assets' => array( array(
-								'name' => 'ua-multilang.zip',
+								'name' => 'ua-multilang-pro.zip',
 								'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang.zip',
 							) ),
 						);
@@ -806,7 +806,7 @@ final class UA_Multilang_GitHub_Updater {
 	private static function package( $release ) {
 		if ( ! empty( $release['assets'] ) && is_array( $release['assets'] ) ) {
 			foreach ( $release['assets'] as $asset ) {
-				if ( ! empty( $asset['name'] ) && 'ua-multilang.zip' === strtolower( $asset['name'] ) && ! empty( $asset['browser_download_url'] ) ) {
+				if ( ! empty( $asset['name'] ) && 'ua-multilang-pro.zip' === strtolower( $asset['name'] ) && ! empty( $asset['browser_download_url'] ) ) {
 					return esc_url_raw( $asset['browser_download_url'] );
 				}
 			}
