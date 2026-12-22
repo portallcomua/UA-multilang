@@ -1,6 +1,8 @@
 name: Deploy Free version to WordPress.org
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -25,7 +27,7 @@ jobs:
       - name: Build WordPress.org Free package
         run: php build/package.php
       - name: Deploy Free version to WordPress.org SVN
-        if: ${{ env.WPORG_USERNAME != '' && env.WPORG_PASSWORD != '' }}
+        if: ${{ github.event_name != 'push' && env.WPORG_USERNAME != '' && env.WPORG_PASSWORD != '' }}
         uses: 10up/action-wordpress-plugin-deploy@stable
         env:
           SVN_USERNAME: ${{ env.WPORG_USERNAME }}
@@ -34,5 +36,5 @@ jobs:
           slug: ua-multilang
           build-dir: dist/wporg
       - name: Explain skipped deployment
-        if: ${{ env.WPORG_USERNAME == '' || env.WPORG_PASSWORD == '' }}
+        if: ${{ github.event_name == 'push' || env.WPORG_USERNAME == '' || env.WPORG_PASSWORD == '' }}
         run: echo "WordPress.org deployment skipped; add WPORG_USERNAME and WPORG_PASSWORD secrets after the plugin slug is approved."
