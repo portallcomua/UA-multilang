@@ -30,14 +30,16 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 
 ## PayBox setup
 
-Create/enable the PayBox service with slug `ua-multilang` and map it to the UA Project Manager project with the same canonical slug. Configure a lifetime, one-domain license and allow localhost for development. The plugin checks:
+Create/enable the PayBox service with slug `ua-multilang` and map it to the UA Project Manager project with the same canonical slug. Configure a lifetime, one-domain license and allow localhost for development. The plugin checks the public UAPM project record at `/wp-json/uapm/v1/projects/ua-multilang` for project identity and uses PayBox's public service and domain-license endpoints:
 
 - `/wp-json/upb/v1/service?service=ua-multilang&locale=uk`
-- `/wp-json/upb/v1/license/status?service=ua-multilang&domain=example.com`
+- `/wp-json/upb/v1/status?service=ua-multilang&domain=example.com`
 
 No PayBox API secret is embedded in the plugin.
 
 ## Build and release
+
+Current plugin version: **1.0.1**.
 
 Run `php build/package.php` to create:
 
