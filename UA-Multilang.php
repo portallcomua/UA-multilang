@@ -603,9 +603,9 @@ final class UA_Multilang {
 		if ( $this->is_local_site() ) { return true; }
 		if ( 'pro' !== UA_MULTILANG_EDITION ) { return false; }
 		if ( function_exists( '\\\\UAPM\\\\PayBox\\\\upb_service_id' ) && class_exists( '\\\\UAPM\\\\PayBox\\\\UPB_Premium' ) ) {
-			$service_id = \\\\UAPM\\\\PayBox\\\\upb_service_id( 'ua-multilang' );
+			$service_id = \\UAPM\\PayBox\\upb_service_id( 'ua-multilang' );
 			if ( $service_id && get_current_user_id() ) {
-				return (bool) \\\\UAPM\\\\PayBox\\\\UPB_Premium::is_active( get_current_user_id(), $service_id );
+				return (bool) \\UAPM\\PayBox\\UPB_Premium::is_active( get_current_user_id(), $service_id );
 			}
 		}
 		$license = $this->license_status();
