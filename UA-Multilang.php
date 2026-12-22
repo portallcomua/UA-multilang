@@ -44,7 +44,7 @@ final class UA_Multilang {
 		add_filter( 'request', array( $this, 'resolve_language_request' ) );
 		add_action( 'pre_get_posts', array( $this, 'capture_language' ), 1 );
 		add_filter( 'the_title', array( $this, 'filter_title' ), 20, 2 );
-		add_filter( 'the_content', array( $this, 'filter_content' ), 20 );
+		add_filter( 'the_content', array( $this, 'filter_content' ), 8 );
 		add_filter( 'get_the_excerpt', array( $this, 'filter_excerpt' ), 20, 2 );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
 		add_action( 'save_post', array( $this, 'save_translation' ), 10, 2 );
@@ -97,7 +97,9 @@ final class UA_Multilang {
 		}
 
 		$path = trim( sanitize_text_field( wp_unslash( $vars['ua_multilang_path'] ) ), '/' );
-		$post = get_page_by_path( $path, OBJECT, array( 'page', 'post' ) );
+		$source_url = home_url( '/' . trailingslashit( $path ) );
+		$post_id = url_to_postid( $source_url );
+		$post = $post_id ? get_post( $post_id ) : get_page_by_path( $path, OBJECT, array( 'page', 'post' ) );
 
 		if ( ! $post || 'publish' !== $post->post_status ) {
 			return $vars;
