@@ -12,7 +12,7 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 - Existing Ukrainian URLs remain unchanged; English uses a virtual `/en/` suffix.
 - One WordPress post/page stores both languages; no duplicate content records.
 - PRO is a lifetime license for one production domain. Localhost is allowed for development/testing.
-- Seven-day full PRO trial. After it expires, existing translations remain available; new AI generation and automatic translation refresh stop.
+- The WordPress.org Free edition never expires. The separate PRO edition includes a seven-day full-featured trial. After it expires, existing translations remain available; new AI generation and automatic translation refresh stop.
 - Checkout and license verification use UA Project Manager PayBox. The plugin does not include Freemius SDK.
 - OpenAI API usage is paid separately by the site owner using their own API key.
 
