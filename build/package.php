@@ -34,6 +34,11 @@ if ( false === $updater_at ) {
 
 $free_source = substr( $source, 0, $updater_at );
 $free_source = preg_replace( '/^[ \t]*\* Update URI:.*\R/m', '', $free_source );
+$free_source = str_replace(
+	"if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }",
+	"define( 'UA_MULTILANG_EDITION', 'free' );",
+	$free_source
+);
 $free_readme = str_replace(
 	array( 'GitHub Releases updater', 'UA Multilang PRO' ),
 	array( 'WordPress.org automatic updates', 'UA Multilang PRO' ),
