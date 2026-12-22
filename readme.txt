@@ -24,7 +24,7 @@ Features:
 * English translation sitemap.
 * Compatibility filters for Yoast SEO and Rank Math.
 * Optional automatic AI translation with the site's own OpenAI API key.
-* A 7-day PRO trial. Saved translations remain public after the trial; new AI generation and automatic translation updates require PRO.
+* The WordPress.org Free edition never expires. The separate PRO edition includes a 7-day full-featured trial. Saved translations remain public after the trial; new AI generation and automatic translation updates require an active PRO license.
 * PRO license and checkout handled by UA Project Manager PayBox; no Freemius SDK is bundled.
 
 == Installation ==
