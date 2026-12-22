@@ -25,6 +25,9 @@ define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
 final class UA_Multilang {
 	const META_KEY = '_ua_multilang_translations';
 	const OPT_KEY  = 'ua_multilang_settings';
+	const PAYBOX_BASE = 'https://uaserver.pp.ua/wp-json/upb/v1';
+	const PAYBOX_SERVICE = 'ua-multilang';
+	const TRIAL_DAYS = 7;
 
 	private static $instance = null;
 	private $request_language = 'uk';
@@ -48,6 +51,8 @@ final class UA_Multilang {
 		add_filter( 'get_the_excerpt', array( $this, 'filter_excerpt' ), 20, 2 );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
 		add_action( 'save_post', array( $this, 'save_translation' ), 10, 2 );
+		add_action( 'save_post', array( $this, 'schedule_auto_translation' ), 20, 3 );
+		add_action( 'ua_multilang_auto_translate', array( $this, 'run_auto_translation' ), 10, 1 );
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'wp_head', array( $this, 'print_hreflang' ), 2 );
@@ -67,11 +72,16 @@ final class UA_Multilang {
 		add_shortcode( 'ua_multilang_switcher', array( $this, 'switcher_shortcode' ) );
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
 		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
+		add_action( 'admin_footer', array( $this, 'admin_footer_ad' ), 99 );
+		add_filter( 'ua_multilang_is_pro', array( $this, 'is_pro' ), 10, 1 );
 	}
 
 	public static function activate() {
 		$self = self::instance();
 		$self->register_rewrite();
+		if ( ! get_option( 'ua_multilang_trial_started' ) ) {
+			add_option( 'ua_multilang_trial_started', time(), '', false );
+		}
 		flush_rewrite_rules();
 	}
 
@@ -259,6 +269,8 @@ final class UA_Multilang {
 			'switcher_style' => isset( $input['switcher_style'] ) && in_array( $input['switcher_style'], array( 'flags', 'dropdown', 'codes', 'flag_label' ), true ) ? $input['switcher_style'] : 'flag_label',
 			'switcher_position' => isset( $input['switcher_position'] ) && in_array( $input['switcher_position'], array( 'shortcode', 'menu', 'header', 'widget' ), true ) ? $input['switcher_position'] : 'shortcode',
 			'auto_detect' => isset( $input['auto_detect'] ) ? 1 : 0,
+			'auto_translate' => isset( $input['auto_translate'] ) ? 1 : 0,
+			'admin_footer_ad' => isset( $input['admin_footer_ad'] ) ? 1 : 0,
 			'custom_css' => isset( $input['custom_css'] ) ? sanitize_textarea_field( $input['custom_css'] ) : '',
 			'openai_key' => ! empty( $input['openai_key'] ) ? sanitize_text_field( $input['openai_key'] ) : ( isset( $old['openai_key'] ) ? $old['openai_key'] : '' ),
 			'model' => ! empty( $input['model'] ) ? sanitize_text_field( $input['model'] ) : 'gpt-4o-mini',
@@ -268,9 +280,24 @@ final class UA_Multilang {
 	public function settings_page() {
 		if ( ! current_user_can( 'manage_options' ) ) { return; }
 		$settings = get_option( self::OPT_KEY, array() );
+		$license = $this->license_status();
+		$trial_started = (int) get_option( 'ua_multilang_trial_started', time() );
+		$trial_until = $trial_started + ( self::TRIAL_DAYS * DAY_IN_SECONDS );
+		$trial_days_left = max( 0, (int) ceil( ( $trial_until - time() ) / DAY_IN_SECONDS ) );
+		$is_pro = $this->is_pro();
+		$checkout_url = $this->checkout_url();
 		?>
 		<div class="wrap">
 			<h1>UA Multilang</h1>
+			<div class="notice notice-<?php echo $is_pro ? 'success' : 'warning'; ?> inline"><p>
+				<strong><?php echo $is_pro ? esc_html__( 'PRO active', 'ua-multilang' ) : esc_html__( 'Free version', 'ua-multilang' ); ?></strong>
+				<?php if ( ! $license['valid'] && ! $this->is_local_site() && $trial_days_left > 0 ) : ?>
+					— <?php printf( esc_html__( 'Full-featured trial: %d days left.', 'ua-multilang' ), $trial_days_left ); ?>
+				<?php elseif ( ! $license['valid'] && ! $this->is_local_site() ) : ?>
+					— <?php esc_html_e( 'Trial ended. Existing translations remain visible; new AI translations are paused.', 'ua-multilang' ); ?>
+				<?php endif; ?>
+			</p></div>
+			<p><?php esc_html_e( 'One WordPress post or page, two language versions, separate language URLs.', 'ua-multilang' ); ?></p>
 			<p><?php esc_html_e( 'One WordPress post or page, two language versions, separate language URLs.', 'ua-multilang' ); ?></p>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'ua_multilang_settings_group' ); ?>
@@ -293,11 +320,20 @@ final class UA_Multilang {
 					</td></tr>
 					<tr><th scope="row"><?php esc_html_e( 'Automatic language selection', 'ua-multilang' ); ?></th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPT_KEY ); ?>[auto_detect]" value="1" <?php checked( ! isset( $settings['auto_detect'] ) || ! empty( $settings['auto_detect'] ) ); ?>> <?php esc_html_e( 'Suggest language using the visitor’s browser language on the first visit. A manual selection is remembered for 30 days.', 'ua-multilang' ); ?></label></td></tr>
 					<tr><th scope="row"><label for="uaal-css"><?php esc_html_e( 'Custom CSS', 'ua-multilang' ); ?></label></th><td><textarea id="uaal-css" class="large-text code" rows="5" name="<?php echo esc_attr( self::OPT_KEY ); ?>[custom_css]"><?php echo esc_textarea( isset( $settings['custom_css'] ) ? $settings['custom_css'] : '' ); ?></textarea></td></tr>
+					<tr><th scope="row"><?php esc_html_e( 'Automatic translation', 'ua-multilang' ); ?></th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPT_KEY ); ?>[auto_translate]" value="1" <?php checked( ! empty( $settings['auto_translate'] ) ); ?>> <?php esc_html_e( 'Automatically generate or refresh the English version after saving the Ukrainian post (PRO/trial).', 'ua-multilang' ); ?></label></td></tr>
+					<tr><th scope="row"><?php esc_html_e( 'Admin footer promotion', 'ua-multilang' ); ?></th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPT_KEY ); ?>[admin_footer_ad]" value="1" <?php checked( ! isset( $settings['admin_footer_ad'] ) || ! empty( $settings['admin_footer_ad'] ) ); ?>> <?php esc_html_e( 'Show the UAServer promotion in the WordPress admin footer only.', 'ua-multilang' ); ?></label></td></tr>
 					<tr><th scope="row"><label for="uaal-model"><?php esc_html_e( 'OpenAI model (PRO)', 'ua-multilang' ); ?></label></th><td><input id="uaal-model" class="regular-text" name="<?php echo esc_attr( self::OPT_KEY ); ?>[model]" value="<?php echo esc_attr( isset( $settings['model'] ) ? $settings['model'] : 'gpt-4o-mini' ); ?>"></td></tr>
 					<tr><th scope="row"><label for="uaal-key"><?php esc_html_e( 'OpenAI API key (PRO)', 'ua-multilang' ); ?></label></th><td><input id="uaal-key" type="password" autocomplete="new-password" class="regular-text" name="<?php echo esc_attr( self::OPT_KEY ); ?>[openai_key]" value="<?php echo esc_attr( isset( $settings['openai_key'] ) ? $settings['openai_key'] : '' ); ?>"><p class="description"><?php esc_html_e( 'Stored on this WordPress site and never printed in the public page source.', 'ua-multilang' ); ?></p></td></tr>
 				</table>
 				<?php submit_button(); ?>
 			</form>
+			<hr>
+			<h2><?php esc_html_e( 'UA Project Manager — PayBox license', 'ua-multilang' ); ?></h2>
+			<p><?php echo $license['valid'] ? esc_html__( 'A lifetime PRO license is active for this domain.', 'ua-multilang' ) : esc_html__( 'No active PRO license found for this domain.', 'ua-multilang' ); ?></p>
+			<?php if ( ! empty( $license['message'] ) ) : ?><p class="description"><?php echo esc_html( $license['message'] ); ?></p><?php endif; ?>
+			<p><code><?php echo esc_html( $this->current_domain() ); ?></code></p>
+			<?php if ( $checkout_url ) : ?><p><a class="button button-primary" href="<?php echo esc_url( $checkout_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Buy lifetime PRO — one domain', 'ua-multilang' ); ?></a></p><?php else : ?><p class="description"><?php esc_html_e( 'PayBox service “ua-multilang” is not yet configured or enabled in UA Project Manager.', 'ua-multilang' ); ?></p><?php endif; ?>
+			<p class="description"><?php esc_html_e( 'License: lifetime, one production domain. Localhost is allowed. Payments and license status are handled by UA Project Manager PayBox; no Freemius SDK is installed in this plugin.', 'ua-multilang' ); ?></p>
 			<hr><p><strong><?php esc_html_e( 'Switcher shortcode:', 'ua-multilang' ); ?></strong> <code>[ua_multilang_switcher]</code></p>
 		</div>
 		<?php
@@ -488,26 +524,119 @@ final class UA_Multilang {
 		}
 	}
 
-	public function ajax_generate_translation() {
-		check_ajax_referer( 'ua_multilang_generate', 'nonce' );
-		$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
-		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
-			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this content.', 'ua-multilang' ) ), 403 );
+	private function current_domain() {
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$host = strtolower( preg_replace( '/^www\./i', '', $host ) );
+		return sanitize_text_field( $host );
+	}
+
+	private function is_local_site() {
+		$host = $this->current_domain();
+		return in_array( $host, array( 'localhost', '127.0.0.1', '::1' ), true )
+			|| '.local' === substr( $host, -6 )
+			|| '.test' === substr( $host, -5 )
+			|| '.localhost' === substr( $host, -10 );
+	}
+
+	public function license_status( $force = false ) {
+		if ( $this->is_local_site() ) {
+			return array( 'valid' => true, 'status' => 'localhost', 'message' => __( 'Localhost development is allowed.', 'ua-multilang' ) );
 		}
-		if ( ! apply_filters( 'ua_multilang_is_pro', false ) ) {
-			wp_send_json_error( array( 'message' => __( 'AI generation is a PRO feature. Activate your UA Multilang PRO license.', 'ua-multilang' ) ), 403 );
+		$cached = get_transient( 'ua_multilang_paybox_license' );
+		if ( ! $force && is_array( $cached ) && isset( $cached['valid'] ) ) { return $cached; }
+		$url = add_query_arg(
+			array( 'service' => self::PAYBOX_SERVICE, 'domain' => $this->current_domain() ),
+			self::PAYBOX_BASE . '/license/status'
+		);
+		$response = wp_remote_get( $url, array(
+			'timeout' => 15,
+			'redirection' => 3,
+			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang-PayBox/1.0' ),
+		) );
+		$result = array( 'valid' => false, 'status' => 'unavailable', 'message' => __( 'PayBox license service is temporarily unavailable.', 'ua-multilang' ) );
+		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+			$data = json_decode( wp_remote_retrieve_body( $response ), true );
+			if ( is_array( $data ) ) {
+				$result = array(
+					'valid' => ! empty( $data['valid'] ),
+					'status' => isset( $data['status'] ) ? sanitize_key( $data['status'] ) : 'unknown',
+					'message' => isset( $data['message'] ) ? sanitize_text_field( $data['message'] ) : '',
+					'expires' => isset( $data['expires'] ) ? absint( $data['expires'] ) : 0,
+					'lifetime' => ! empty( $data['lifetime'] ),
+				);
+			}
 		}
+		set_transient( 'ua_multilang_paybox_license', $result, 30 * MINUTE_IN_SECONDS );
+		return $result;
+	}
+
+	public function is_pro( $default = false ) {
+		if ( $this->is_local_site() ) { return true; }
+		$license = $this->license_status();
+		if ( ! empty( $license['valid'] ) ) { return true; }
+		$started = (int) get_option( 'ua_multilang_trial_started', 0 );
+		return $started > 0 && time() < ( $started + self::TRIAL_DAYS * DAY_IN_SECONDS );
+	}
+
+	private function checkout_url() {
+		$cached = get_transient( 'ua_multilang_paybox_service' );
+		if ( is_array( $cached ) && isset( $cached['checkout_url'] ) ) { return $cached['checkout_url']; }
+		$url = add_query_arg( array( 'service' => self::PAYBOX_SERVICE, 'locale' => 'uk' ), self::PAYBOX_BASE . '/service' );
+		$response = wp_remote_get( $url, array(
+			'timeout' => 15,
+			'redirection' => 3,
+			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang-PayBox/1.0' ),
+		) );
+		$data = array();
+		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+			$decoded = json_decode( wp_remote_retrieve_body( $response ), true );
+			if ( is_array( $decoded ) ) { $data = $decoded; }
+		}
+		$link = '';
+		foreach ( array( 'checkout_url', 'url', 'privat_url' ) as $key ) {
+			if ( ! empty( $data[ $key ] ) && wp_http_validate_url( $data[ $key ] ) ) { $link = esc_url_raw( $data[ $key ] ); break; }
+		}
+		set_transient( 'ua_multilang_paybox_service', array( 'checkout_url' => $link ), 30 * MINUTE_IN_SECONDS );
+		return $link;
+	}
+
+	public function schedule_auto_translation( $post_id, $post, $update ) {
+		if ( ! is_object( $post ) || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) { return; }
+		if ( ! in_array( $post->post_type, array( 'post', 'page' ), true ) || 'publish' !== $post->post_status ) { return; }
 		$settings = get_option( self::OPT_KEY, array() );
-		if ( empty( $settings['openai_key'] ) ) {
-			wp_send_json_error( array( 'message' => __( 'Add your OpenAI API key in Settings → UA Multilang.', 'ua-multilang' ) ), 400 );
+		if ( empty( $settings['auto_translate'] ) || ! $this->is_pro() ) { return; }
+		if ( ! wp_next_scheduled( 'ua_multilang_auto_translate', array( (int) $post_id ) ) ) {
+			wp_schedule_single_event( time() + 20, 'ua_multilang_auto_translate', array( (int) $post_id ) );
 		}
-		$post = get_post( $post_id );
-		if ( ! $post ) { wp_send_json_error( array( 'message' => __( 'Content not found.', 'ua-multilang' ) ), 404 ); }
+	}
+
+	public function run_auto_translation( $post_id ) {
+		$post = get_post( absint( $post_id ) );
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( 'post', 'page' ), true ) || empty( $settings['auto_translate'] ) || ! $this->is_pro() ) { return; }
+		$source_hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
+		$existing = $this->translation_for( $post->ID );
+		if ( ! empty( $existing['source_hash'] ) && hash_equals( $existing['source_hash'], $source_hash ) && ! empty( $existing['content'] ) ) { return; }
+		$translated = $this->request_translation( $post );
+		if ( is_wp_error( $translated ) ) {
+			update_post_meta( $post->ID, '_ua_multilang_auto_error', sanitize_text_field( $translated->get_error_message() ) );
+			return;
+		}
+		$translated['status'] = 'auto';
+		$translated['source_hash'] = $source_hash;
+		$translated['updated'] = current_time( 'mysql' );
+		update_post_meta( $post->ID, self::META_KEY, array( 'en' => $translated, 'schema' => 1 ) );
+		delete_post_meta( $post->ID, '_ua_multilang_auto_error' );
+	}
+
+	private function request_translation( $post ) {
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( empty( $settings['openai_key'] ) ) { return new WP_Error( 'ua_multilang_missing_key', __( 'Add your OpenAI API key in Settings → UA Multilang.', 'ua-multilang' ) ); }
 		$payload = array(
 			'model' => ! empty( $settings['model'] ) ? $settings['model'] : 'gpt-4o-mini',
 			'response_format' => array( 'type' => 'json_object' ),
 			'messages' => array(
-				array( 'role' => 'system', 'content' => 'Translate the supplied Ukrainian WordPress content into natural English. Preserve HTML structure and links. Return JSON with exactly title, excerpt, content string properties. Do not add commentary.' ),
+				array( 'role' => 'system', 'content' => 'Translate the supplied Ukrainian WordPress content into natural English. Preserve HTML structure, shortcodes and links. Return JSON with exactly title, excerpt, content string properties. Do not add commentary.' ),
 				array( 'role' => 'user', 'content' => wp_json_encode( array( 'title' => $post->post_title, 'excerpt' => $post->post_excerpt, 'content' => $post->post_content ) ) ),
 			),
 		);
@@ -516,27 +645,48 @@ final class UA_Multilang {
 			'headers' => array( 'Authorization' => 'Bearer ' . $settings['openai_key'], 'Content-Type' => 'application/json' ),
 			'body' => wp_json_encode( $payload ),
 		) );
-		if ( is_wp_error( $response ) ) {
-			wp_send_json_error( array( 'message' => $response->get_error_message() ), 502 );
-		}
+		if ( is_wp_error( $response ) ) { return new WP_Error( 'ua_multilang_ai_http', $response->get_error_message() ); }
 		$code = wp_remote_retrieve_response_code( $response );
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
 		$content = isset( $body['choices'][0]['message']['content'] ) ? $body['choices'][0]['message']['content'] : '';
 		$decoded = json_decode( $content, true );
 		if ( $code < 200 || $code >= 300 || ! is_array( $decoded ) || empty( $decoded['title'] ) || empty( $decoded['content'] ) ) {
 			$message = ! empty( $body['error']['message'] ) ? sanitize_text_field( $body['error']['message'] ) : __( 'The AI provider returned an invalid response.', 'ua-multilang' );
-			wp_send_json_error( array( 'message' => $message ), 502 );
+			return new WP_Error( 'ua_multilang_ai_invalid', $message );
 		}
-		wp_send_json_success( array(
+		return array(
 			'title' => sanitize_text_field( $decoded['title'] ),
 			'excerpt' => isset( $decoded['excerpt'] ) ? sanitize_textarea_field( $decoded['excerpt'] ) : '',
 			'content' => wp_kses_post( $decoded['content'] ),
-		) );
+		);
 	}
+
+	public function ajax_generate_translation() {
+		check_ajax_referer( 'ua_multilang_generate', 'nonce' );
+		$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
+		if ( ! $post_id || ! current_user_can( 'edit_post', $post_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'You are not allowed to edit this content.', 'ua-multilang' ) ), 403 );
+		}
+		if ( ! $this->is_pro() ) {
+			wp_send_json_error( array( 'message' => __( 'The 7-day PRO trial has ended. Saved translations remain available; activate a lifetime license through UA Project Manager PayBox to generate more.', 'ua-multilang' ) ), 403 );
+		}
+		$post = get_post( $post_id );
+		if ( ! $post ) { wp_send_json_error( array( 'message' => __( 'Content not found.', 'ua-multilang' ) ), 404 ); }
+		$translated = $this->request_translation( $post );
+		if ( is_wp_error( $translated ) ) {
+			wp_send_json_error( array( 'message' => $translated->get_error_message() ), 502 );
+		}
+		$translated['status'] = 'manual';
+		$translated['source_hash'] = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
+		$translated['updated'] = current_time( 'mysql' );
+		update_post_meta( $post_id, self::META_KEY, array( 'en' => $translated, 'schema' => 1 ) );
+		wp_send_json_success( $translated );
+	}
+
 
 	public function admin_notice() {
 		if ( ! current_user_can( 'manage_options' ) || ! isset( $_GET['page'] ) || 'ua-multilang' !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) { return; }
-		echo '<div class="notice notice-info"><p>' . esc_html__( 'UA Multilang base is installed. Freemius licensing and the 7-day PRO trial will be connected after the product ID and plan are created.', 'ua-multilang' ) . '</p></div>';
+		echo '<div class="notice notice-info"><p>' . esc_html__( 'UA Multilang uses UA Project Manager PayBox for lifetime domain licensing. Existing English translations remain available after the trial ends.', 'ua-multilang' ) . '</p></div>';
 	}
 }
 
