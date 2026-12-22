@@ -52,6 +52,10 @@ final class UA_Multilang {
 		add_filter( 'wpseo_canonical', array( $this, 'filter_seo_canonical' ) );
 		add_filter( 'rank_math/frontend/canonical', array( $this, 'filter_seo_canonical' ) );
 		add_filter( 'redirect_canonical', array( $this, 'disable_english_redirect' ), 10, 2 );
+		add_action( 'wp_body_open', array( $this, 'auto_switcher_header' ) );
+		add_filter( 'wp_nav_menu_items', array( $this, 'auto_switcher_menu' ), 10, 2 );
+		add_action( 'dynamic_sidebar_after', array( $this, 'auto_switcher_widget' ), 10, 2 );
+		add_action( 'wp_head', array( $this, 'print_custom_css' ), 99 );
 		add_shortcode( 'ua_multilang_switcher', array( $this, 'switcher_shortcode' ) );
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
 		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
@@ -245,6 +249,8 @@ final class UA_Multilang {
 		$input = is_array( $input ) ? $input : array();
 		return array(
 			'switcher_style' => isset( $input['switcher_style'] ) && in_array( $input['switcher_style'], array( 'flags', 'dropdown', 'codes', 'flag_label' ), true ) ? $input['switcher_style'] : 'flag_label',
+			'switcher_position' => isset( $input['switcher_position'] ) && in_array( $input['switcher_position'], array( 'shortcode', 'menu', 'header', 'widget' ), true ) ? $input['switcher_position'] : 'shortcode',
+			'custom_css' => isset( $input['custom_css'] ) ? sanitize_textarea_field( $input['custom_css'] ) : '',
 			'openai_key' => ! empty( $input['openai_key'] ) ? sanitize_text_field( $input['openai_key'] ) : ( isset( $old['openai_key'] ) ? $old['openai_key'] : '' ),
 			'model' => ! empty( $input['model'] ) ? sanitize_text_field( $input['model'] ) : 'gpt-4o-mini',
 		);
@@ -268,6 +274,15 @@ final class UA_Multilang {
 							<option value="flag_label" <?php selected( isset( $settings['switcher_style'] ) ? $settings['switcher_style'] : 'flag_label', 'flag_label' ); ?>>🇺🇦 Українська | 🇬🇧 English</option>
 						</select>
 					</td></tr>
+					<tr><th scope="row"><label for="uaal-position"><?php esc_html_e( 'Switcher position', 'ua-multilang' ); ?></label></th><td>
+						<select id="uaal-position" name="<?php echo esc_attr( self::OPT_KEY ); ?>[switcher_position]">
+							<option value="shortcode" <?php selected( isset( $settings['switcher_position'] ) ? $settings['switcher_position'] : 'shortcode', 'shortcode' ); ?>><?php esc_html_e( 'Shortcode only', 'ua-multilang' ); ?></option>
+							<option value="menu" <?php selected( isset( $settings['switcher_position'] ) ? $settings['switcher_position'] : '', 'menu' ); ?>><?php esc_html_e( 'Navigation menu', 'ua-multilang' ); ?></option>
+							<option value="header" <?php selected( isset( $settings['switcher_position'] ) ? $settings['switcher_position'] : '', 'header' ); ?>><?php esc_html_e( 'Header area', 'ua-multilang' ); ?></option>
+							<option value="widget" <?php selected( isset( $settings['switcher_position'] ) ? $settings['switcher_position'] : '', 'widget' ); ?>><?php esc_html_e( 'Widget area', 'ua-multilang' ); ?></option>
+						</select>
+					</td></tr>
+					<tr><th scope="row"><label for="uaal-css"><?php esc_html_e( 'Custom CSS', 'ua-multilang' ); ?></label></th><td><textarea id="uaal-css" class="large-text code" rows="5" name="<?php echo esc_attr( self::OPT_KEY ); ?>[custom_css]"><?php echo esc_textarea( isset( $settings['custom_css'] ) ? $settings['custom_css'] : '' ); ?></textarea></td></tr>
 					<tr><th scope="row"><label for="uaal-model"><?php esc_html_e( 'OpenAI model (PRO)', 'ua-multilang' ); ?></label></th><td><input id="uaal-model" class="regular-text" name="<?php echo esc_attr( self::OPT_KEY ); ?>[model]" value="<?php echo esc_attr( isset( $settings['model'] ) ? $settings['model'] : 'gpt-4o-mini' ); ?>"></td></tr>
 					<tr><th scope="row"><label for="uaal-key"><?php esc_html_e( 'OpenAI API key (PRO)', 'ua-multilang' ); ?></label></th><td><input id="uaal-key" type="password" autocomplete="new-password" class="regular-text" name="<?php echo esc_attr( self::OPT_KEY ); ?>[openai_key]" value="<?php echo esc_attr( isset( $settings['openai_key'] ) ? $settings['openai_key'] : '' ); ?>"><p class="description"><?php esc_html_e( 'Stored on this WordPress site and never printed in the public page source.', 'ua-multilang' ); ?></p></td></tr>
 				</table>
@@ -336,6 +351,36 @@ final class UA_Multilang {
 
 	public function disable_english_redirect( $redirect, $requested ) {
 		return 'en' === $this->request_language ? false : $redirect;
+	}
+
+
+	public function auto_switcher_header() {
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( isset( $settings['switcher_position'] ) && 'header' === $settings['switcher_position'] ) {
+			echo '<div class="ua-multilang-auto ua-multilang-header">' . $this->switcher_shortcode() . '</div>';
+		}
+	}
+
+	public function auto_switcher_menu( $items, $args ) {
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( isset( $settings['switcher_position'] ) && 'menu' === $settings['switcher_position'] ) {
+			$items .= '<li class="menu-item ua-multilang-menu-item">' . $this->switcher_shortcode() . '</li>';
+		}
+		return $items;
+	}
+
+	public function auto_switcher_widget( $index, $has_widgets ) {
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( isset( $settings['switcher_position'] ) && 'widget' === $settings['switcher_position'] ) {
+			echo '<div class="widget ua-multilang-auto ua-multilang-widget">' . $this->switcher_shortcode() . '</div>';
+		}
+	}
+
+	public function print_custom_css() {
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( ! empty( $settings['custom_css'] ) ) {
+			echo "<style id=\"ua-multilang-custom-css\">" . wp_strip_all_tags( $settings['custom_css'] ) . "</style>\n";
+		}
 	}
 
 	public function ajax_generate_translation() {
