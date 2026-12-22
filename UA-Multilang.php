@@ -74,6 +74,7 @@ final class UA_Multilang {
 		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
 		add_action( 'admin_footer', array( $this, 'admin_footer_ad' ), 99 );
 		add_filter( 'ua_multilang_is_pro', array( $this, 'is_pro' ), 10, 1 );
+		add_filter( 'plugin_action_links_' . plugin_basename( UA_MULTILANG_FILE ), array( $this, 'plugin_action_links' ) );
 	}
 
 	public static function activate() {
@@ -683,6 +684,34 @@ final class UA_Multilang {
 		wp_send_json_success( $translated );
 	}
 
+
+
+	public function admin_footer_ad() {
+		if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) { return; }
+		$settings = get_option( self::OPT_KEY, array() );
+		if ( isset( $settings['admin_footer_ad'] ) && empty( $settings['admin_footer_ad'] ) ) { return; }
+		$html = '';
+		if ( shortcode_exists( 'uapm_project_display' ) ) {
+			$html .= do_shortcode( '[uapm_project_display project="ua-multilang"]' );
+		}
+		if ( shortcode_exists( 'uapm_ad' ) ) {
+			$html .= do_shortcode( '[uapm_ad project="ua-multilang"]' );
+		}
+		if ( '' === trim( wp_strip_all_tags( $html ) ) ) {
+			$html = '<a href="https://uaserver.pp.ua/" target="_blank" rel="noopener noreferrer"><strong>UAServer</strong> — ' . esc_html__( 'WordPress tools, plugins and hosting solutions.', 'ua-multilang' ) . '</a>';
+		}
+		echo '<div class="ua-multilang-admin-promo" style="margin:18px 20px 24px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-radius:6px;text-align:center;">' . wp_kses_post( $html ) . '</div>';
+	}
+
+	public function plugin_action_links( $links ) {
+		$settings_link = '<a href="' . esc_url( admin_url( 'options-general.php?page=ua-multilang' ) ) . '">' . esc_html__( 'Settings', 'ua-multilang' ) . '</a>';
+		array_unshift( $links, $settings_link );
+		$checkout = $this->checkout_url();
+		if ( $checkout ) {
+			$links[] = '<a href="' . esc_url( $checkout ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Get PRO', 'ua-multilang' ) . '</a>';
+		}
+		return $links;
+	}
 
 	public function admin_notice() {
 		if ( ! current_user_can( 'manage_options' ) || ! isset( $_GET['page'] ) || 'ua-multilang' !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) { return; }
