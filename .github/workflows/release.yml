@@ -18,20 +18,21 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-      - name: Lint plugin
+          extensions: zip
+      - name: Lint source
         run: php -l UA-Multilang.php
-      - name: Prepare installable plugin package
+      - name: Build Free and PRO archives
+        run: php build/package.php
+      - name: Lint generated packages
         run: |
-          mkdir -p dist/UA-Multilang
-          cp UA-Multilang.php dist/UA-Multilang/
-          cp README.md dist/UA-Multilang/
-          cp readme.txt dist/UA-Multilang/
-          cd dist
-          zip -r ua-multilang.zip UA-Multilang
+          php -l dist/free/UA-Multilang/UA-Multilang.php
+          php -l dist/pro/UA-Multilang/UA-Multilang.php
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/ua-multilang.zip \
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/ua-multilang-pro.zip \
+            dist/ua-multilang-free.zip \
             --title "UA Multilang ${GITHUB_REF_NAME}" \
             --generate-notes
