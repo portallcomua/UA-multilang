@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Existing release tag to build and upload assets for'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.2'
 
 permissions:
   contents: write
@@ -33,7 +33,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.release.outputs.tag }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || steps.release.outputs.tag }}
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -62,5 +62,6 @@ jobs:
               dist/ua-multilang-pro.zip \
               dist/ua-multilang-free.zip \
               --title "UA Multilang $RELEASE_TAG" \
+              --target main \
               --generate-notes
           fi
