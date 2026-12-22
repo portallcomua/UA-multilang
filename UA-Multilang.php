@@ -17,6 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
 define( 'UA_MULTILANG_VERSION', '1.0.0' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
@@ -80,9 +81,6 @@ final class UA_Multilang {
 	public static function activate() {
 		$self = self::instance();
 		$self->register_rewrite();
-		if ( ! get_option( 'ua_multilang_trial_started' ) ) {
-			add_option( 'ua_multilang_trial_started', time(), '', false );
-		}
 		flush_rewrite_rules();
 	}
 
@@ -544,6 +542,7 @@ final class UA_Multilang {
 	}
 
 	public function license_status( $force = false ) {
+		if ( 'pro' !== UA_MULTILANG_EDITION ) { return array( 'valid' => false, 'status' => 'free', 'message' => __( 'Install the PRO edition to activate a license.', 'ua-multilang' ) ); }
 		if ( $this->is_local_site() ) {
 			return array( 'valid' => true, 'status' => 'localhost', 'message' => __( 'Localhost development is allowed.', 'ua-multilang' ) );
 		}
@@ -577,10 +576,15 @@ final class UA_Multilang {
 
 	public function is_pro( $default = false ) {
 		if ( $this->is_local_site() ) { return true; }
+		if ( 'pro' !== UA_MULTILANG_EDITION ) { return false; }
 		$license = $this->license_status();
 		if ( ! empty( $license['valid'] ) ) { return true; }
 		$started = (int) get_option( 'ua_multilang_trial_started', 0 );
-		return $started > 0 && time() < ( $started + self::TRIAL_DAYS * DAY_IN_SECONDS );
+		if ( ! $started ) {
+			$started = time();
+			add_option( 'ua_multilang_trial_started', $started, '', false );
+		}
+		return time() < ( $started + self::TRIAL_DAYS * DAY_IN_SECONDS );
 	}
 
 	private function checkout_url() {
