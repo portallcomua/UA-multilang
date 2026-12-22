@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Ukrainian and English language versions for WordPress content, stored without duplicate posts.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.0.0' );
+define( 'UA_MULTILANG_VERSION', '1.0.1' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -306,7 +306,6 @@ final class UA_Multilang {
 					— <?php esc_html_e( 'Free edition is permanent. Install PRO to start the 7-day full-featured trial.', 'ua-multilang' ); ?>
 				<?php endif; ?>
 			</p></div>
-			<p><?php esc_html_e( 'One WordPress post or page, two language versions, separate language URLs.', 'ua-multilang' ); ?></p>
 			<p><?php esc_html_e( 'One WordPress post or page, two language versions, separate language URLs.', 'ua-multilang' ); ?></p>
 			<form method="post" action="options.php">
 				<?php settings_fields( 'ua_multilang_settings_group' ); ?>
@@ -819,7 +818,7 @@ final class UA_Multilang_GitHub_Updater {
 							'zipball_url' => 'https://github.com/' . self::REPO . '/archive/refs/tags/' . $encoded_tag . '.zip',
 							'assets' => array( array(
 								'name' => 'ua-multilang-pro.zip',
-								'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang.zip',
+								'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang-pro.zip',
 							) ),
 						);
 					}
