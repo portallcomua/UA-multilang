@@ -8,9 +8,12 @@ on:
 permissions:
   contents: read
 
+env:
+  WPORG_USERNAME: ${{ secrets.WPORG_USERNAME }}
+  WPORG_PASSWORD: ${{ secrets.WPORG_PASSWORD }}
+
 jobs:
   deploy:
-    if: ${{ secrets.WPORG_USERNAME != '' && secrets.WPORG_PASSWORD != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,10 +25,14 @@ jobs:
       - name: Build WordPress.org Free package
         run: php build/package.php
       - name: Deploy Free version to WordPress.org SVN
+        if: ${{ env.WPORG_USERNAME != '' && env.WPORG_PASSWORD != '' }}
         uses: 10up/action-wordpress-plugin-deploy@stable
         env:
-          SVN_USERNAME: ${{ secrets.WPORG_USERNAME }}
-          SVN_PASSWORD: ${{ secrets.WPORG_PASSWORD }}
+          SVN_USERNAME: ${{ env.WPORG_USERNAME }}
+          SVN_PASSWORD: ${{ env.WPORG_PASSWORD }}
         with:
           slug: ua-multilang
           build-dir: dist/wporg
+      - name: Explain skipped deployment
+        if: ${{ env.WPORG_USERNAME == '' || env.WPORG_PASSWORD == '' }}
+        run: echo "WordPress.org deployment skipped; add WPORG_USERNAME and WPORG_PASSWORD secrets after the plugin slug is approved."
