@@ -80,10 +80,8 @@ final class UA_Multilang {
 	}
 
 	public function register_rewrite() {
-		add_rewrite_rule( '^ua-multilang-sitemap\\.xml
-			'index.php?ua_multilang_lang=en&ua_multilang_path=$matches[1]',
-			'top'
-		);
+		add_rewrite_rule( '^ua-multilang-sitemap\.xml$', 'index.php?ua_multilang_sitemap=1', 'top' );
+		add_rewrite_rule( '^(.+?)/en/?$', 'index.php?ua_multilang_lang=en&ua_multilang_path=$matches[1]', 'top' );
 	}
 
 	public function query_vars( $vars ) {
