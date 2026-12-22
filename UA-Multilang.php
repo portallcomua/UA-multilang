@@ -50,6 +50,11 @@ final class UA_Multilang {
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
 		add_action( 'wp_head', array( $this, 'print_hreflang' ), 2 );
 		add_filter( 'wpseo_canonical', array( $this, 'filter_seo_canonical' ) );
+		add_filter( 'get_canonical_url', array( $this, 'filter_seo_canonical' ) );
+		add_filter( 'wpseo_title', array( $this, 'filter_seo_title' ) );
+		add_filter( 'wpseo_metadesc', array( $this, 'filter_seo_description' ) );
+		add_filter( 'rank_math/frontend/title', array( $this, 'filter_seo_title' ) );
+		add_filter( 'rank_math/frontend/description', array( $this, 'filter_seo_description' ) );
 		add_filter( 'rank_math/frontend/canonical', array( $this, 'filter_seo_canonical' ) );
 		add_filter( 'redirect_canonical', array( $this, 'disable_english_redirect' ), 10, 2 );
 		add_action( 'wp_body_open', array( $this, 'auto_switcher_header' ) );
@@ -339,9 +344,7 @@ final class UA_Multilang {
 		echo "\n<link rel=\"alternate\" hreflang=\"uk\" href=\"" . esc_url( $uk ) . "\" />\n";
 		echo "<link rel=\"alternate\" hreflang=\"en\" href=\"" . esc_url( $en ) . "\" />\n";
 		echo "<link rel=\"alternate\" hreflang=\"x-default\" href=\"" . esc_url( $uk ) . "\" />\n";
-		if ( 'en' === $this->request_language ) {
-			echo "<link rel=\"canonical\" href=\"" . esc_url( $en ) . "\" />\n";
-		}
+
 	}
 
 
@@ -350,6 +353,19 @@ final class UA_Multilang {
 			return trailingslashit( get_permalink( get_queried_object_id() ) ) . 'en/';
 		}
 		return $canonical;
+	}
+
+
+	public function filter_seo_title( $title ) {
+		if ( 'en' !== $this->request_language || ! is_singular( array( 'post', 'page' ) ) ) { return $title; }
+		$data = $this->translation_for( get_queried_object_id() );
+		return ! empty( $data['title'] ) ? $data['title'] : $title;
+	}
+
+	public function filter_seo_description( $description ) {
+		if ( 'en' !== $this->request_language || ! is_singular( array( 'post', 'page' ) ) ) { return $description; }
+		$data = $this->translation_for( get_queried_object_id() );
+		return ! empty( $data['excerpt'] ) ? $data['excerpt'] : $description;
 	}
 
 	public function disable_english_redirect( $redirect, $requested ) {
