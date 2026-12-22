@@ -561,7 +561,7 @@ final class UA_Multilang {
 		if ( ! $force && is_array( $cached ) && isset( $cached['valid'] ) ) { return $cached; }
 		$url = add_query_arg(
 			array( 'service' => self::PAYBOX_SERVICE, 'domain' => $this->current_domain() ),
-			self::PAYBOX_BASE . '/license/status'
+			self::PAYBOX_BASE . '/status'
 		);
 		$response = wp_remote_get( $url, array(
 			'timeout' => 15,
@@ -573,8 +573,8 @@ final class UA_Multilang {
 			$data = json_decode( wp_remote_retrieve_body( $response ), true );
 			if ( is_array( $data ) ) {
 				$result = array(
-					'valid' => ! empty( $data['valid'] ),
-					'status' => isset( $data['status'] ) ? sanitize_key( $data['status'] ) : 'unknown',
+					'valid' => ! empty( $data['premium'] ) || ! empty( $data['valid'] ),
+					'status' => isset( $data['state'] ) ? sanitize_key( $data['state'] ) : ( isset( $data['status'] ) ? sanitize_key( $data['status'] ) : 'unknown' ),
 					'message' => isset( $data['message'] ) ? sanitize_text_field( $data['message'] ) : '',
 					'expires' => isset( $data['expires'] ) ? absint( $data['expires'] ) : 0,
 					'lifetime' => ! empty( $data['lifetime'] ),
