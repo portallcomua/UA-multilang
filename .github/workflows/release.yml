@@ -1,0 +1,30 @@
+name: Build and publish UA Multilang release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Prepare installable plugin package
+        run: |
+          mkdir -p dist/UA-Multilang
+          cp UA-Multilang.php dist/UA-Multilang/
+          cp README.md dist/UA-Multilang/
+          cd dist
+          zip -r ua-multilang.zip UA-Multilang
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/ua-multilang.zip \
+            --title "UA Multilang ${GITHUB_REF_NAME}" \
+            --generate-notes
