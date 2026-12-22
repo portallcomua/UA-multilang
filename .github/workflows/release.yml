@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and upload assets for'
+        required: true
+        default: 'v1.0.1'
 
 permissions:
   contents: write
@@ -12,8 +18,22 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve release tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          PUSH_TAG: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$PUSH_TAG" >> "$GITHUB_OUTPUT"
+          fi
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
@@ -27,12 +47,20 @@ jobs:
         run: |
           php -l dist/free/UA-Multilang/UA-Multilang.php
           php -l dist/pro/UA-Multilang/UA-Multilang.php
-      - name: Publish GitHub Release
+      - name: Upload assets to existing release or create release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/ua-multilang-pro.zip \
-            dist/ua-multilang-free.zip \
-            --title "UA Multilang ${GITHUB_REF_NAME}" \
-            --generate-notes
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
+              --title "UA Multilang $RELEASE_TAG" \
+              --generate-notes
+          fi
