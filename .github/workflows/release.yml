@@ -14,11 +14,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Prepare installable plugin package
+      - name: Lint plugin\n        run: php -l UA-Multilang.php\n      - name: Prepare installable plugin package
         run: |
           mkdir -p dist/UA-Multilang
           cp UA-Multilang.php dist/UA-Multilang/
-          cp README.md dist/UA-Multilang/
+          cp README.md dist/UA-Multilang/\n          cp readme.txt dist/UA-Multilang/
           cd dist
           zip -r ua-multilang.zip UA-Multilang
       - name: Publish GitHub Release
