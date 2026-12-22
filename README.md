@@ -23,8 +23,10 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 - English title, excerpt and content fields in the original post editor.
 - Translation status and source-hash metadata.
 - Switcher shortcode: `[ua_multilang_switcher]`.
-- Switcher styles: flags, language codes, and flag + language name.
-- Basic hreflang output.
+- Switcher styles: flags, dropdown, language codes, and flag + language name.
+- Switcher placement: shortcode, navigation menu, header area, or widget area; custom CSS field.
+- First-visit browser-language detection with a 30-day remembered manual choice.
+- Basic hreflang output, English canonical URL handling, and translated SEO title/description filters for Yoast and Rank Math.
 - OpenAI generation endpoint scaffold, protected behind the PRO entitlement filter.
 - GitHub Releases updater based on the UAServer update flow.
 
