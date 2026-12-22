@@ -293,6 +293,9 @@ final class UA_Multilang {
 		?>
 		<div class="wrap">
 			<h1>UA Multilang</h1>
+			<?php if ( isset( $_GET['uaal_license_checked'] ) ) : ?>
+				<div class="notice notice-<?php echo 'active' === sanitize_key( wp_unslash( $_GET['uaal_license_checked'] ) ) ? 'success' : 'warning'; ?> inline"><p><?php echo 'active' === sanitize_key( wp_unslash( $_GET['uaal_license_checked'] ) ) ? esc_html__( 'PayBox confirmed an active PRO license.', 'ua-multilang' ) : esc_html__( 'No active PRO license was found for this domain.', 'ua-multilang' ); ?></p></div>
+			<?php endif; ?>
 			<div class="notice notice-<?php echo $is_pro ? 'success' : 'warning'; ?> inline"><p>
 				<strong><?php echo $is_pro ? esc_html__( 'PRO active', 'ua-multilang' ) : esc_html__( 'Free version', 'ua-multilang' ); ?></strong>
 				<?php if ( 'pro' === UA_MULTILANG_EDITION && ! $license['valid'] && ! $this->is_local_site() && $trial_days_left > 0 ) : ?>
