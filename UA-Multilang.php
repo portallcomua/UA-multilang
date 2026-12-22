@@ -74,6 +74,7 @@ final class UA_Multilang {
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
 		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
 		add_action( 'admin_footer', array( $this, 'admin_footer_ad' ), 99 );
+		add_action( 'admin_post_ua_multilang_check_license', array( $this, 'handle_check_license' ) );
 		add_filter( 'ua_multilang_is_pro', array( $this, 'is_pro' ), 10, 1 );
 		add_filter( 'plugin_action_links_' . plugin_basename( UA_MULTILANG_FILE ), array( $this, 'plugin_action_links' ) );
 	}
@@ -338,6 +339,11 @@ final class UA_Multilang {
 			<?php if ( ! empty( $license['message'] ) ) : ?><p class="description"><?php echo esc_html( $license['message'] ); ?></p><?php endif; ?>
 			<p><code><?php echo esc_html( $this->current_domain() ); ?></code></p>
 			<?php if ( $checkout_url ) : ?><p><a class="button button-primary" href="<?php echo esc_url( $checkout_url ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Buy lifetime PRO — one domain', 'ua-multilang' ); ?></a></p><?php else : ?><p class="description"><?php esc_html_e( 'PayBox service “ua-multilang” is not yet configured or enabled in UA Project Manager.', 'ua-multilang' ); ?></p><?php endif; ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="ua_multilang_check_license">
+				<?php wp_nonce_field( 'ua_multilang_check_license' ); ?>
+				<?php submit_button( __( 'Check license now', 'ua-multilang' ), 'secondary', 'submit', false ); ?>
+			</form>
 			<p class="description"><?php esc_html_e( 'License: lifetime, one production domain. Localhost is allowed. Payments and license status are handled by UA Project Manager PayBox; no Freemius SDK is installed in this plugin.', 'ua-multilang' ); ?></p>
 			<hr><p><strong><?php esc_html_e( 'Switcher shortcode:', 'ua-multilang' ); ?></strong> <code>[ua_multilang_switcher]</code></p>
 		</div>
@@ -696,6 +702,20 @@ final class UA_Multilang {
 	}
 
 
+
+
+	public function handle_check_license() {
+		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You are not allowed to do this.', 'ua-multilang' ) ); }
+		check_admin_referer( 'ua_multilang_check_license' );
+		delete_transient( 'ua_multilang_paybox_license' );
+		$status = $this->license_status( true );
+		$target = add_query_arg(
+			array( 'page' => 'ua-multilang', 'uaal_license_checked' => ! empty( $status['valid'] ) ? 'active' : 'inactive' ),
+			admin_url( 'options-general.php' )
+		);
+		wp_safe_redirect( $target );
+		exit;
+	}
 
 	public function admin_footer_ad() {
 		if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) { return; }
