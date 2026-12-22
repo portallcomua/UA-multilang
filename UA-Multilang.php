@@ -294,10 +294,12 @@ final class UA_Multilang {
 			<h1>UA Multilang</h1>
 			<div class="notice notice-<?php echo $is_pro ? 'success' : 'warning'; ?> inline"><p>
 				<strong><?php echo $is_pro ? esc_html__( 'PRO active', 'ua-multilang' ) : esc_html__( 'Free version', 'ua-multilang' ); ?></strong>
-				<?php if ( ! $license['valid'] && ! $this->is_local_site() && $trial_days_left > 0 ) : ?>
+				<?php if ( 'pro' === UA_MULTILANG_EDITION && ! $license['valid'] && ! $this->is_local_site() && $trial_days_left > 0 ) : ?>
 					— <?php printf( esc_html__( 'Full-featured trial: %d days left.', 'ua-multilang' ), $trial_days_left ); ?>
-				<?php elseif ( ! $license['valid'] && ! $this->is_local_site() ) : ?>
+				<?php elseif ( 'pro' === UA_MULTILANG_EDITION && ! $license['valid'] && ! $this->is_local_site() ) : ?>
 					— <?php esc_html_e( 'Trial ended. Existing translations remain visible; new AI translations are paused.', 'ua-multilang' ); ?>
+				<?php elseif ( 'free' === UA_MULTILANG_EDITION ) : ?>
+					— <?php esc_html_e( 'Free edition is permanent. Install PRO to start the 7-day full-featured trial.', 'ua-multilang' ); ?>
 				<?php endif; ?>
 			</p></div>
 			<p><?php esc_html_e( 'One WordPress post or page, two language versions, separate language URLs.', 'ua-multilang' ); ?></p>
