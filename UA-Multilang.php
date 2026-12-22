@@ -241,15 +241,19 @@ final class UA_Multilang {
 		$title = isset( $_POST['ua_multilang_title'] ) ? sanitize_text_field( wp_unslash( $_POST['ua_multilang_title'] ) ) : '';
 		$excerpt = isset( $_POST['ua_multilang_excerpt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['ua_multilang_excerpt'] ) ) : '';
 		$content = isset( $_POST['ua_multilang_content'] ) ? wp_kses_post( wp_unslash( $_POST['ua_multilang_content'] ) ) : '';
+		$current_source_hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
+		$same_translation = isset( $old['title'], $old['excerpt'], $old['content'] )
+			&& $old['title'] === $title && $old['excerpt'] === $excerpt && $old['content'] === $content;
+		$was_auto = ! empty( $old['status'] ) && 'auto' === $old['status'] && $same_translation;
 		$data = array(
 			'title' => $title,
 			'excerpt' => $excerpt,
 			'content' => $content,
-			'status' => ( $title || $content ) ? 'manual' : 'empty',
-			'source_hash' => hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content ),
-			'updated' => current_time( 'mysql' ),
+			'status' => $was_auto ? 'auto' : ( ( $title || $content ) ? 'manual' : 'empty' ),
+			'source_hash' => $was_auto && ! empty( $old['source_hash'] ) ? $old['source_hash'] : $current_source_hash,
+			'updated' => $was_auto && ! empty( $old['updated'] ) ? $old['updated'] : current_time( 'mysql' ),
 		);
-		if ( ! empty( $old['source_hash'] ) && $old['source_hash'] !== $data['source_hash'] && ! empty( $old['content'] ) ) {
+		if ( ! $was_auto && ! empty( $old['source_hash'] ) && $old['source_hash'] !== $current_source_hash && ! empty( $old['content'] ) ) {
 			$data['status'] = 'needs_review';
 		}
 		update_post_meta( $post_id, self::META_KEY, array( 'en' => $data, 'schema' => 1 ) );
@@ -617,6 +621,7 @@ final class UA_Multilang {
 		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( 'post', 'page' ), true ) || empty( $settings['auto_translate'] ) || ! $this->is_pro() ) { return; }
 		$source_hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
 		$existing = $this->translation_for( $post->ID );
+		if ( ! empty( $existing['status'] ) && in_array( $existing['status'], array( 'manual', 'needs_review' ), true ) ) { return; }
 		if ( ! empty( $existing['source_hash'] ) && hash_equals( $existing['source_hash'], $source_hash ) && ! empty( $existing['content'] ) ) { return; }
 		$translated = $this->request_translation( $post );
 		if ( is_wp_error( $translated ) ) {
