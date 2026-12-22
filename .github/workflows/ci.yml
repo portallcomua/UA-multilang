@@ -1,4 +1,4 @@
-name: PHP syntax check
+name: PHP syntax and package checks
 
 on:
   push:
@@ -15,5 +15,14 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-      - name: Lint plugin
-        run: php -l UA-Multilang.php
+          extensions: zip
+      - name: Lint source and build script
+        run: |
+          php -l UA-Multilang.php
+          php -l build/package.php
+      - name: Build package variants
+        run: php build/package.php
+      - name: Lint generated variants
+        run: |
+          php -l dist/free/UA-Multilang/UA-Multilang.php
+          php -l dist/pro/UA-Multilang/UA-Multilang.php
