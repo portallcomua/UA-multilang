@@ -53,6 +53,7 @@ final class UA_Multilang {
 		add_action( 'ua_multilang_auto_translate', array( $this, 'run_auto_translation' ), 10, 1 );
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 		add_action( 'admin_init', array( $this, 'register_settings' ) );
+		add_filter( 'gettext', array( $this, 'translate_admin_strings' ), 20, 3 );
 		add_action( 'wp_head', array( $this, 'print_hreflang' ), 2 );
 		add_filter( 'wpseo_canonical', array( $this, 'filter_seo_canonical' ) );
 		add_filter( 'get_canonical_url', array( $this, 'filter_seo_canonical' ) );
@@ -69,7 +70,6 @@ final class UA_Multilang {
 		add_action( 'wp_footer', array( $this, 'auto_detect_language_script' ), 99 );
 		add_shortcode( 'ua_multilang_switcher', array( $this, 'switcher_shortcode' ) );
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
-		add_action( 'admin_notices', array( $this, 'admin_notice' ) );
 		add_action( 'admin_footer', array( $this, 'admin_footer_ad' ), 99 );
 		add_filter( 'ua_multilang_is_pro', array( $this, 'is_pro' ), 10, 1 );
 		add_filter( 'plugin_action_links_' . plugin_basename( UA_MULTILANG_FILE ), array( $this, 'plugin_action_links' ) );
@@ -700,6 +700,28 @@ final class UA_Multilang {
 
 
 
+
+	public function translate_admin_strings( $translated, $original, $domain ) {
+		if ( ! is_admin() || 'ua-multilang' !== $domain || 0 !== strpos( strtolower( (string) get_locale() ), 'uk' ) ) { return $translated; }
+		$map = array(
+			'UA Multilang — English version' => 'UA Multilang — англійська версія',
+			'The English version is stored with this post. No duplicate WordPress page or post is created.' => 'Англійська версія зберігається разом із цим записом. Дублікат сторінки або запису WordPress не створюється.',
+			'English title' => 'Заголовок англійською',
+			'English excerpt' => 'Короткий опис англійською',
+			'English content' => 'Вміст англійською',
+			'Translation saved: %s' => 'Переклад збережено: %s',
+			'No English translation saved yet.' => 'Англійський переклад ще не збережено.',
+			'Generate with AI (PRO)' => 'Створити переклад за допомогою AI (PRO)',
+			'Generating…' => 'Створення перекладу…',
+			'Generated. Update the post to save the translation.' => 'Переклад створено. Оновіть запис, щоб зберегти його.',
+			'You are not allowed to edit this content.' => 'Недостатньо прав для редагування цього вмісту.',
+			'Content not found.' => 'Вміст не знайдено.',
+			'Language' => 'Мова',
+			'Settings' => 'Налаштування',
+			'WordPress tools, plugins and hosting solutions.' => 'Інструменти WordPress, плагіни та хостинг.',
+		);
+		return isset( $map[ $original ] ) ? $map[ $original ] : $translated;
+	}
 
 	public function admin_footer_ad() {
 		if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) { return; }
