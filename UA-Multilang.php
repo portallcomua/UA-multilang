@@ -278,27 +278,62 @@ final class UA_Multilang {
 		$settings = get_option( self::OPT_KEY, array() );
 		$uk = 0 === strpos( strtolower( (string) get_locale() ), 'uk' );
 		$t = static function( $ua, $en ) use ( $uk ) { return $uk ? $ua : $en; };
-		$project = class_exists( 'UAPM_Projects' ) ? UAPM_Projects::get_by_slug( 'ua-multilang' ) : null;
+		$project = $this->central_project_data();
+		$service = $this->central_service_data();
 		?>
 		<div class="wrap">
 			<h1>UA Multilang</h1>
-			<?php if ( $project && shortcode_exists( 'uapm_project_field' ) ) : ?>
+			<?php if ( $project ) : ?>
 				<section class="ua-multilang-plan" style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:18px;margin:16px 0">
+					<h2><?php echo esc_html( $project['name'] ?? 'UA Multilang' ); ?></h2>
 					<?php
-					$project_id = absint( $project->id );
-					foreach ( array( 'description', 'free_pro', 'price', 'buy_button' ) as $field ) {
-						echo do_shortcode( '[uapm_project_field id="' . $project_id . '" field="' . esc_attr( $field ) . '"]' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+					$description = (string) ( $project['product_description'] ?? '' );
+					if ( '' === trim( $description ) ) { $description = (string) ( $project['promo_short'] ?? $project['description'] ?? '' ); }
+					if ( '' !== trim( $description ) ) {
+						echo '<div class="ua-multilang-product-description">' . wp_kses_post( wpautop( strip_shortcodes( $description ) ) ) . '</div>';
 					}
-					if ( shortcode_exists( 'uapm_project_field' ) ) {
-						$usage = $this->free_usage_summary( $project_id );
-						if ( $usage ) {
-							echo '<div class="ua-multilang-free-usage"><strong>' . esc_html( $t( 'Використання FREE:', 'FREE usage:' ) ) . '</strong> ' . esc_html( $usage ) . '</div>';
+					$plans = isset( $project['plans'] ) && is_array( $project['plans'] ) ? $project['plans'] : array();
+					if ( $plans ) {
+						echo '<div class="ua-multilang-plans" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px">';
+						foreach ( $plans as $plan ) {
+							$type = sanitize_key( $plan['type'] ?? '' );
+							if ( ! in_array( $type, array( 'free', 'pro' ), true ) ) { continue; }
+							echo '<div class="ua-multilang-plan ua-multilang-plan--' . esc_attr( $type ) . '" style="border:1px solid #dcdcde;border-radius:6px;padding:14px">';
+							echo '<h3>' . esc_html( strtoupper( $type ) ) . '</h3>';
+							if ( ! empty( $plan['name'] ) ) { echo '<strong>' . esc_html( $plan['name'] ) . '</strong>'; }
+							if ( ! empty( $plan['description'] ) ) { echo wpautop( esc_html( $plan['description'] ) ); }
+							$features = $this->render_central_plan_items( $plan['features'] ?? array() );
+						$limits = $this->render_central_plan_items( $plan['limits'] ?? array() );
+							if ( $features ) { echo '<h4>' . esc_html( $t( 'Можливості', 'Features' ) ) . '</h4><ul>' . $features . '</ul>'; }
+							if ( $limits ) { echo '<h4>' . esc_html( $t( 'Обмеження', 'Limitations' ) ) . '</h4><ul>' . $limits . '</ul>'; }
+							echo '</div>';
 						}
+						echo '</div>';
+					} else {
+						foreach ( array( 'free_benefits' => 'FREE', 'pro_benefits' => 'PRO' ) as $key => $label ) {
+							if ( ! empty( $project[ $key ] ) ) { echo '<h3>' . esc_html( $label ) . '</h3>' . wpautop( esc_html( $project[ $key ] ) ); }
+						}
+					}
+					$usage = $this->free_usage_summary( $project );
+					if ( $usage ) { echo '<p class="ua-multilang-free-usage"><strong>' . esc_html( $t( 'Використання FREE:', 'FREE usage:' ) ) . '</strong> ' . esc_html( $usage ) . '</p>'; }
+					$price = ! empty( $service['price'] ) ? (string) $service['price'] : '';
+					if ( '' === $price ) {
+						foreach ( $plans as $plan ) {
+							if ( 'pro' === sanitize_key( $plan['type'] ?? '' ) && ! empty( $plan['price'] ) ) {
+								$price = number_format_i18n( (float) $plan['price'], 2 ) . ' ' . sanitize_text_field( $plan['currency'] ?? 'UAH' );
+								break;
+							}
+						}
+					}
+					if ( $price ) { echo '<p class="ua-multilang-pro-price"><strong>' . esc_html( $t( 'Ціна PRO:', 'PRO price:' ) ) . '</strong> ' . esc_html( $price ) . '</p>'; }
+					$target = ! empty( $project['product_page_url'] ) ? $project['product_page_url'] : ( $service['checkout_url'] ?? '' );
+					if ( ! empty( $service['enabled'] ) && $target && wp_http_validate_url( $target ) ) {
+						echo '<p><a class="button button-primary" href="' . esc_url( $target ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $t( 'Перейти до PRO', 'Go to PRO' ) ) . '</a></p>';
 					}
 					?>
 				</section>
 			<?php else : ?>
-				<div class="notice notice-warning inline"><p><?php echo esc_html( $t( 'Не вдалося отримати картку UA Multilang із UA Project Manager. Перевірте, що проєкт ua-multilang активний.', 'Could not load the UA Multilang project card from UA Project Manager. Check that the ua-multilang project is active.' ) ); ?></p></div>
+				<div class="notice notice-warning inline"><p><?php echo esc_html( $t( 'Не вдалося отримати дані UA Multilang із центрального UA Project Manager. Перевірте доступність проєкту ua-multilang на uaserver.pp.ua.', 'Could not load UA Multilang data from the central UA Project Manager. Check that the ua-multilang project is available on uaserver.pp.ua.' ) ); ?></p></div>
 			<?php endif; ?>
 
 			<h2><?php echo esc_html( $t( 'Налаштування перемикача мов', 'Language switcher settings' ) ); ?></h2>
@@ -332,27 +367,62 @@ final class UA_Multilang {
 		<?php
 	}
 
-	/**
-	 * Display the Free-plan usage against the limit configured in UA Project Manager.
-	 * The plan limit is read centrally; this plugin only counts translated posts.
-	 */
-	private function free_usage_summary( $project_id ) {
-		if ( ! class_exists( 'UAPM_Projects' ) || ! method_exists( 'UAPM_Projects', 'get_plans' ) ) { return ''; }
-		$plans = UAPM_Projects::get_plans( $project_id, true );
-		$free_plan = null;
-		foreach ( (array) $plans as $plan ) {
-			if ( 'free' === sanitize_key( (string) ( $plan->plan_type ?? '' ) ) ) { $free_plan = $plan; break; }
+	private function central_project_data( $refresh = false ) {
+		$cached = get_transient( 'ua_multilang_central_project' );
+		if ( ! $refresh && is_array( $cached ) ) { return $cached; }
+		$url = 'https://uaserver.pp.ua/wp-json/uapm/v1/projects/ua-multilang';
+		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.2' ) ) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return array(); }
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		$project = isset( $data['project'] ) && is_array( $data['project'] ) ? $data['project'] : array();
+		if ( empty( $project['slug'] ) || 'ua-multilang' !== sanitize_title( $project['slug'] ) ) { return array(); }
+		set_transient( 'ua_multilang_central_project', $project, 10 * MINUTE_IN_SECONDS );
+		return $project;
+	}
+
+	private function central_service_data( $refresh = false ) {
+		$cached = get_transient( 'ua_multilang_central_service' );
+		if ( ! $refresh && is_array( $cached ) ) { return $cached; }
+		$url = add_query_arg( array( 'service' => 'ua-multilang', 'locale' => get_locale() ), 'https://uaserver.pp.ua/wp-json/upb/v1/service' );
+		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.2' ) ) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return array(); }
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $data ) || empty( $data['slug'] ) || 'ua-multilang' !== sanitize_title( $data['slug'] ) ) { return array(); }
+		set_transient( 'ua_multilang_central_service', $data, 10 * MINUTE_IN_SECONDS );
+		return $data;
+	}
+
+	private function render_central_plan_items( $data ) {
+		if ( is_string( $data ) ) {
+			$decoded = json_decode( $data, true );
+			if ( is_array( $decoded ) ) { $data = $decoded; }
+			else { return '' !== trim( $data ) ? '<li>' . esc_html( $data ) . '</li>' : ''; }
 		}
-		if ( ! $free_plan ) { return ''; }
-		$limits = json_decode( (string) ( $free_plan->limits_data ?? '' ), true );
-		$limit = $this->find_free_translation_limit( is_array( $limits ) ? $limits : array() );
+		if ( ! is_array( $data ) || ! $data ) { return ''; }
+		$html = '';
+		foreach ( $data as $key => $value ) {
+			$label = is_string( $key ) && ! is_numeric( $key ) ? sanitize_text_field( $key ) : '';
+			if ( is_array( $value ) ) {
+				$nested = $this->render_central_plan_items( $value );
+				if ( $nested ) { $html .= '<li>' . ( $label ? '<strong>' . esc_html( $label ) . '</strong>' : '' ) . '<ul>' . $nested . '</ul></li>'; }
+			} elseif ( is_bool( $value ) ) {
+				if ( $value ) { $html .= '<li>' . esc_html( $label ?: 'Так' ) . '</li>'; }
+			} elseif ( null !== $value && '' !== (string) $value ) {
+				$html .= '<li>' . ( $label ? '<strong>' . esc_html( $label ) . ':</strong> ' : '' ) . esc_html( (string) $value ) . '</li>';
+			}
+		}
+		return $html;
+	}
+
+	private function free_usage_summary( $project ) {
+		$plans = isset( $project['plans'] ) && is_array( $project['plans'] ) ? $project['plans'] : array();
+		$limit = 0;
+		foreach ( $plans as $plan ) {
+			if ( 'free' === sanitize_key( $plan['type'] ?? '' ) ) { $limit = $this->find_free_translation_limit( $plan['limits'] ?? array() ); break; }
+		}
 		$posts = get_posts( array(
-			'post_type' => array( 'post', 'page' ),
-			'post_status' => array( 'publish', 'draft', 'private', 'pending' ),
-			'numberposts' => -1,
-			'fields' => 'ids',
-			'meta_key' => self::META_KEY,
-			'suppress_filters' => true,
+			'post_type' => array( 'post', 'page' ), 'post_status' => array( 'publish', 'draft', 'private', 'pending' ),
+			'numberposts' => -1, 'fields' => 'ids', 'meta_key' => self::META_KEY, 'suppress_filters' => true,
 		) );
 		$used = 0;
 		foreach ( (array) $posts as $post_id ) {
@@ -366,20 +436,16 @@ final class UA_Multilang {
 	}
 
 	private function find_free_translation_limit( $data ) {
-		$limit = 0;
+		if ( is_string( $data ) ) { $decoded = json_decode( $data, true ); if ( is_array( $decoded ) ) { $data = $decoded; } }
 		foreach ( (array) $data as $key => $value ) {
 			$key_text = strtolower( (string) $key );
-			if ( is_array( $value ) ) {
-				$nested = $this->find_free_translation_limit( $value );
-				if ( $nested > 0 ) { return $nested; }
-				continue;
-			}
+			if ( is_array( $value ) ) { $nested = $this->find_free_translation_limit( $value ); if ( $nested > 0 ) { return $nested; } continue; }
 			if ( preg_match( '/translation|переклад|перекладів|translated|сторін|pages|posts|запис/i', $key_text ) ) {
 				$number = is_numeric( $value ) ? (int) $value : ( preg_match( '/\\d+/', (string) $value, $m ) ? (int) $m[0] : 0 );
 				if ( $number > 0 ) { return $number; }
 			}
 		}
-		return $limit;
+		return 0;
 	}
 
 	public function switcher_shortcode() {
