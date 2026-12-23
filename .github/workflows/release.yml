@@ -20,6 +20,10 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
       - name: Resolve release tag
         id: release
         env:
@@ -45,10 +49,6 @@ jobs:
           fi
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Selected release tag=$TAG; publish=$PUBLISH"
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_type == 'tag' && steps.release.outputs.tag || 'main' }}
       - name: Set up PHP
         if: steps.release.outputs.publish == 'true'
         uses: shivammathur/setup-php@v2
