@@ -34,7 +34,7 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ]; then
             TAG="$PUSH_TAG"
           else
-            VERSION=$(php -r '$s=file_get_contents("UA-Multilang.php"); preg_match("/Version:\\s*([0-9.]+)/", $s, $m); echo $m[1] ?? "";')
+            VERSION=$(sed -n 's/^[[:space:]]*\\* Version: \\([0-9.]*\\).*/\\1/p' UA-Multilang.php | head -n 1)
             test -n "$VERSION"
             TAG="v$VERSION"
           fi
