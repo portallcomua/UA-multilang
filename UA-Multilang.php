@@ -292,6 +292,7 @@ final class UA_Multilang {
 		$t = static function( $ua, $en ) use ( $uk ) { return $uk ? $ua : $en; };
 		$project = $this->central_project_data();
 		$service = $this->central_service_data();
+		$license = $this->license_status( true );
 		?>
 		<div class="wrap">
 			<h1>UA Multilang</h1>
@@ -341,8 +342,15 @@ final class UA_Multilang {
 					if ( $price ) { echo '<p class="ua-multilang-pro-price"><strong>' . esc_html( $t( 'Ціна PRO:', 'PRO price:' ) ) . '</strong> ' . esc_html( $price ) . '</p>'; }
 					// Use Freemius checkout first; product page is only a fallback.
 					$target = ! empty( $service['checkout_url'] ) ? $service['checkout_url'] : ( ! empty( $service['url'] ) ? $service['url'] : ( $project['product_page_url'] ?? '' ) );
-					if ( ! empty( $service['enabled'] ) && $target && wp_http_validate_url( $target ) ) {
+					if ( ! empty( $license['valid'] ) ) {
+						$status_label = 'whitelist' === ( $license['environment'] ?? '' )
+							? $t( 'PRO активовано через білий список PayBox', 'PRO activated by PayBox whitelist' )
+							: $t( 'PRO активовано', 'PRO activated' );
+						echo '<p class="ua-multilang-license-status" style="color:#16803c;font-weight:600;">' . esc_html( $status_label ) . '</p>';
+					} elseif ( ! empty( $service['enabled'] ) && $target && wp_http_validate_url( $target ) ) {
 						echo '<p><a class="button button-primary" href="' . esc_url( $target ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $t( 'Перейти до PRO', 'Go to PRO' ) ) . '</a></p>';
+					} else {
+						echo '<p class="ua-multilang-license-status">' . esc_html( $t( 'Статус: FREE. Перевірка оплати тимчасово недоступна.', 'Status: FREE. Payment verification is temporarily unavailable.' ) ) . '</p>';
 					}
 					?>
 				</section>
