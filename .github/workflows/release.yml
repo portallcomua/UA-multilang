@@ -2,6 +2,8 @@ name: Build and publish UA Multilang release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -23,31 +25,49 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag }}
           PUSH_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
+            TAG="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAG="$PUSH_TAG"
           else
-            echo "tag=$PUSH_TAG" >> "$GITHUB_OUTPUT"
+            VERSION=$(php -r '$s=file_get_contents("UA-Multilang.php"); preg_match("/Version:\\s*([0-9.]+)/", $s, $m); echo $m[1] ?? "";')
+            test -n "$VERSION"
+            TAG="v$VERSION"
           fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          PUBLISH="true"
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ] && gh release view "$TAG" >/dev/null 2>&1; then
+            PUBLISH="false"
+          fi
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Selected release tag=$TAG; publish=$PUBLISH"
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || steps.release.outputs.tag }}
+          ref: ${{ github.ref_type == 'tag' && steps.release.outputs.tag || 'main' }}
       - name: Set up PHP
+        if: steps.release.outputs.publish == 'true'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
           extensions: zip
       - name: Lint source
+        if: steps.release.outputs.publish == 'true'
         run: php -l UA-Multilang.php
       - name: Build Free and PRO archives
+        if: steps.release.outputs.publish == 'true'
         run: php build/package.php
       - name: Lint generated packages
+        if: steps.release.outputs.publish == 'true'
         run: |
           php -l dist/free/UA-Multilang/UA-Multilang.php
           php -l dist/pro/UA-Multilang/UA-Multilang.php
       - name: Upload assets to existing release or create release
+        if: steps.release.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
