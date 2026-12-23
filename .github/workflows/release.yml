@@ -11,7 +11,7 @@ on:
       tag:
         description: 'Existing release tag to build and upload assets for'
         required: true
-        default: 'v1.0.3'
+        default: 'v1.0.4'
 
 permissions:
   contents: write
@@ -44,7 +44,7 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           PUBLISH="true"
-          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ] && gh release view "$TAG" >/dev/null 2>&1; then
+          if [ "$EVENT_NAME" = "push" ] && gh release view "$TAG" >/dev/null 2>&1; then
             PUBLISH="false"
           fi
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
