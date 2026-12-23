@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.0.2
+ * Version: 1.0.3
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.0.2' );
+define( 'UA_MULTILANG_VERSION', '1.0.3' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -369,26 +369,41 @@ final class UA_Multilang {
 
 	private function central_project_data( $refresh = false ) {
 		$cached = get_transient( 'ua_multilang_central_project' );
-		if ( ! $refresh && is_array( $cached ) ) { return $cached; }
+		$snapshot = get_option( 'ua_multilang_central_project_snapshot', array() );
+		if ( ! $refresh && is_array( $cached ) && ! empty( $cached['slug'] ) ) { return $cached; }
 		$url = 'https://uaserver.pp.ua/wp-json/uapm/v1/projects/ua-multilang';
-		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.2' ) ) );
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return array(); }
+		$response = wp_safe_remote_get( $url, array( 'timeout' => 12, 'redirection' => 2, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/' . UA_MULTILANG_VERSION ) ) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return is_array( $snapshot ) && ! empty( $snapshot['slug'] ) ? $snapshot : array();
+		}
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		$project = isset( $data['project'] ) && is_array( $data['project'] ) ? $data['project'] : array();
-		if ( empty( $project['slug'] ) || 'ua-multilang' !== sanitize_title( $project['slug'] ) ) { return array(); }
+		if ( empty( $project['slug'] ) || 'ua-multilang' !== sanitize_title( $project['slug'] ) ) {
+			return is_array( $snapshot ) && ! empty( $snapshot['slug'] ) ? $snapshot : array();
+		}
 		set_transient( 'ua_multilang_central_project', $project, 10 * MINUTE_IN_SECONDS );
+		update_option( 'ua_multilang_central_project_snapshot', $project, false );
 		return $project;
 	}
 
 	private function central_service_data( $refresh = false ) {
-		$cached = get_transient( 'ua_multilang_central_service' );
-		if ( ! $refresh && is_array( $cached ) ) { return $cached; }
-		$url = add_query_arg( array( 'service' => 'ua-multilang', 'locale' => get_locale() ), 'https://uaserver.pp.ua/wp-json/upb/v1/service' );
-		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.2' ) ) );
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return array(); }
+		$locale = determine_locale();
+		$cache_key = 'ua_multilang_central_service_' . md5( $locale );
+		$snapshot_key = 'ua_multilang_central_service_snapshot_' . md5( $locale );
+		$cached = get_transient( $cache_key );
+		$snapshot = get_option( $snapshot_key, array() );
+		if ( ! $refresh && is_array( $cached ) && ! empty( $cached['slug'] ) ) { return $cached; }
+		$url = add_query_arg( array( 'service' => 'ua-multilang', 'locale' => $locale ), 'https://uaserver.pp.ua/wp-json/upb/v1/service' );
+		$response = wp_safe_remote_get( $url, array( 'timeout' => 12, 'redirection' => 2, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/' . UA_MULTILANG_VERSION ) ) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return is_array( $snapshot ) && ! empty( $snapshot['slug'] ) ? $snapshot : array();
+		}
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $data ) || empty( $data['slug'] ) || 'ua-multilang' !== sanitize_title( $data['slug'] ) ) { return array(); }
-		set_transient( 'ua_multilang_central_service', $data, 10 * MINUTE_IN_SECONDS );
+		if ( ! is_array( $data ) || empty( $data['slug'] ) || 'ua-multilang' !== sanitize_title( $data['slug'] ) ) {
+			return is_array( $snapshot ) && ! empty( $snapshot['slug'] ) ? $snapshot : array();
+		}
+		set_transient( $cache_key, $data, 10 * MINUTE_IN_SECONDS );
+		update_option( $snapshot_key, $data, false );
 		return $data;
 	}
 
@@ -653,7 +668,7 @@ final class UA_Multilang {
 		$cached = get_transient( 'ua_multilang_paybox_license' );
 		if ( ! $force && is_array( $cached ) && isset( $cached['valid'] ) ) { return $cached; }
 		$url = add_query_arg( array( 'service' => 'ua-multilang', 'domain' => $this->current_domain() ), 'https://uaserver.pp.ua/wp-json/upb/v1/status' );
-		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.2' ) ) );
+		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.3' ) ) );
 		$result = array( 'valid' => false, 'status' => 'unavailable' );
 		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
 			$data = json_decode( wp_remote_retrieve_body( $response ), true );
@@ -666,17 +681,12 @@ final class UA_Multilang {
 	}
 
 	public function is_pro( $default = false ) {
-		if ( $this->is_local_site() ) { return true; }
 		if ( 'pro' !== UA_MULTILANG_EDITION ) { return false; }
-		if ( function_exists( '\\UAPM\\PayBox\\upb_service_id' ) && class_exists( '\\UAPM\\PayBox\\UPB_Premium' ) ) {
-			$service_id = \UAPM\PayBox\upb_service_id( 'ua-multilang' );
-			if ( $service_id && get_current_user_id() ) {
-				return (bool) \UAPM\PayBox\UPB_Premium::is_active( get_current_user_id(), $service_id );
-			}
-		}
+		if ( $this->is_local_site() ) { return true; }
 		$license = $this->license_status();
 		return ! empty( $license['valid'] );
 	}
+
 
 	public function schedule_auto_translation( $post_id, $post, $update ) {
 		if ( ! is_object( $post ) || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) { return; }
@@ -709,38 +719,38 @@ final class UA_Multilang {
 	}
 
 	private function request_translation( $post ) {
-		$settings = class_exists( 'UAPM_Settings' ) && is_callable( array( 'UAPM_Settings', 'get_all' ) ) ? UAPM_Settings::get_all() : array();
-		$api_key = class_exists( 'UAPM_Settings' ) && is_callable( array( 'UAPM_Settings', 'get_openai_key' ) ) ? UAPM_Settings::get_openai_key() : '';
-		if ( is_wp_error( $api_key ) ) { return $api_key; }
-		if ( '' === (string) $api_key ) { return new WP_Error( 'ua_multilang_missing_key', 'Додайте OpenAI API key у центральних налаштуваннях UA Project Manager.' ); }
-		$payload = array(
-			'model' => ! empty( $settings['openai_model'] ) ? $settings['openai_model'] : 'gpt-4o-mini',
-			'response_format' => array( 'type' => 'json_object' ),
-			'messages' => array(
-				array( 'role' => 'system', 'content' => 'Translate the supplied Ukrainian WordPress content into natural English. Preserve HTML structure, shortcodes and links. Return JSON with exactly title, excerpt, content string properties. Do not add commentary.' ),
-				array( 'role' => 'user', 'content' => wp_json_encode( array( 'title' => $post->post_title, 'excerpt' => $post->post_excerpt, 'content' => $post->post_content ) ) ),
+		if ( ! $post instanceof WP_Post ) {
+			return new WP_Error( 'ua_multilang_invalid_post', 'Запис не знайдено.' );
+		}
+		$endpoint = 'https://uaserver.pp.ua/wp-json/uapm/v1/projects/ua-multilang/translate';
+		$response = wp_safe_remote_post( $endpoint, array(
+			'timeout' => 120,
+			'redirection' => 0,
+			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/' . UA_MULTILANG_VERSION ),
+			'body' => array(
+				'domain' => $this->current_domain(),
+				'title' => $post->post_title,
+				'excerpt' => $post->post_excerpt,
+				'content' => $post->post_content,
 			),
-		);
-		$response = wp_remote_post( 'https://api.openai.com/v1/chat/completions', array(
-			'timeout' => 90,
-			'headers' => array( 'Authorization' => 'Bearer ' . $api_key, 'Content-Type' => 'application/json' ),
-			'body' => wp_json_encode( $payload ),
 		) );
-		if ( is_wp_error( $response ) ) { return new WP_Error( 'ua_multilang_ai_http', $response->get_error_message() ); }
-		$code = wp_remote_retrieve_response_code( $response );
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
-		$content = isset( $body['choices'][0]['message']['content'] ) ? $body['choices'][0]['message']['content'] : '';
-		$decoded = json_decode( $content, true );
-		if ( $code < 200 || $code >= 300 || ! is_array( $decoded ) || empty( $decoded['title'] ) || empty( $decoded['content'] ) ) {
-			$message = ! empty( $body['error']['message'] ) ? sanitize_text_field( $body['error']['message'] ) : 'Постачальник AI повернув некоректну відповідь.';
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'ua_multilang_ai_connection', 'Не вдалося з’єднатися з центральним AI-сервісом UA Project Manager: ' . $response->get_error_message() );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		$translated = isset( $data['translation'] ) && is_array( $data['translation'] ) ? $data['translation'] : array();
+		if ( $code < 200 || $code >= 300 || empty( $translated['title'] ) || empty( $translated['content'] ) ) {
+			$message = ! empty( $data['message'] ) ? sanitize_text_field( $data['message'] ) : 'Центральний AI-сервіс не повернув коректний переклад.';
 			return new WP_Error( 'ua_multilang_ai_invalid', $message );
 		}
 		return array(
-			'title' => sanitize_text_field( $decoded['title'] ),
-			'excerpt' => isset( $decoded['excerpt'] ) ? sanitize_textarea_field( $decoded['excerpt'] ) : '',
-			'content' => wp_kses_post( $decoded['content'] ),
+			'title' => sanitize_text_field( $translated['title'] ),
+			'excerpt' => isset( $translated['excerpt'] ) ? sanitize_textarea_field( $translated['excerpt'] ) : '',
+			'content' => wp_kses_post( $translated['content'] ),
 		);
 	}
+
 
 	public function ajax_generate_translation() {
 		check_ajax_referer( 'ua_multilang_generate', 'nonce' );
@@ -790,20 +800,21 @@ final class UA_Multilang {
 	}
 
 	public function admin_footer_ad() {
-		if ( ! is_admin() || ! current_user_can( 'manage_options' ) ) { return; }
-		$settings = get_option( self::OPT_KEY, array() );
-		if ( isset( $settings['admin_footer_ad'] ) && empty( $settings['admin_footer_ad'] ) ) { return; }
-		$html = '';
-		if ( shortcode_exists( 'uapm_project_display' ) ) {
-			$html .= do_shortcode( '[uapm_project_display project="ua-multilang"]' );
-		}
-		if ( shortcode_exists( 'uapm_ad' ) ) {
-			$html .= do_shortcode( '[uapm_ad project="ua-multilang"]' );
-		}
-		if ( '' === trim( wp_strip_all_tags( $html ) ) ) {
-			$html = '<a href="https://uaserver.pp.ua/" target="_blank" rel="noopener noreferrer"><strong>UAServer</strong> — ' . esc_html__( 'WordPress tools, plugins and hosting solutions.', 'ua-multilang' ) . '</a>';
-		}
-		echo '<div class="ua-multilang-admin-promo" style="margin:18px 20px 24px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-radius:6px;text-align:center;">' . wp_kses_post( $html ) . '</div>';
+		if ( ! is_admin() || ! current_user_can( 'manage_options' ) || ! function_exists( 'get_current_screen' ) ) { return; }
+		$screen = get_current_screen();
+		if ( ! $screen || false === strpos( (string) $screen->id, 'ua-multilang' ) ) { return; }
+		$url = 'https://uaserver.pp.ua/wp-json/uapm/v1/ad/ua-multilang';
+		$response = wp_safe_remote_get( $url, array(
+			'timeout' => 6,
+			'redirection' => 2,
+			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang-Admin-Ads/' . UA_MULTILANG_VERSION ),
+		) );
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return; }
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $data ) || empty( $data['active'] ) || empty( $data['html'] ) ) { return; }
+		$html = wp_kses_post( (string) $data['html'] );
+		if ( '' === trim( $html ) ) { return; }
+		echo '<div class="ua-multilang-admin-promo" style="box-sizing:border-box;margin:18px 20px 24px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-radius:8px;text-align:center;">' . $html . '</div>';
 	}
 
 	public function plugin_action_links( $links ) {
@@ -907,7 +918,7 @@ final class UA_Multilang_GitHub_Updater {
 				}
 			}
 		}
-		return ! empty( $release['zipball_url'] ) ? esc_url_raw( $release['zipball_url'] ) : '';
+		return '';
 	}
 
 	private static function update_object( $plugin, $release ) {
