@@ -95,7 +95,7 @@ jobs:
         run: |
           if [ "${{ steps.wporg.outcome }}" = "success" ]; then
             echo "Free edition deployed to WordPress.org."
-          elif [ "${{ steps.wporg.outcome }}" = "failure"; then
+          elif [ "${{ steps.wporg.outcome }}" = "failure" ]; then
             echo "WordPress.org deployment failed; GitHub Free/PRO release assets will still be published."
           else
             echo "WordPress.org deployment skipped because WPORG_USERNAME/WPORG_PASSWORD are not configured."
