@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.0.4' );
+define( 'UA_MULTILANG_VERSION', '1.0.5' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -339,7 +339,8 @@ final class UA_Multilang {
 						}
 					}
 					if ( $price ) { echo '<p class="ua-multilang-pro-price"><strong>' . esc_html( $t( 'Ціна PRO:', 'PRO price:' ) ) . '</strong> ' . esc_html( $price ) . '</p>'; }
-					$target = ! empty( $project['product_page_url'] ) ? $project['product_page_url'] : ( $service['checkout_url'] ?? '' );
+					// Use Freemius checkout first; product page is only a fallback.
+					$target = ! empty( $service['checkout_url'] ) ? $service['checkout_url'] : ( ! empty( $service['url'] ) ? $service['url'] : ( $project['product_page_url'] ?? '' ) );
 					if ( ! empty( $service['enabled'] ) && $target && wp_http_validate_url( $target ) ) {
 						echo '<p><a class="button button-primary" href="' . esc_url( $target ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $t( 'Перейти до PRO', 'Go to PRO' ) ) . '</a></p>';
 					}
@@ -719,27 +720,29 @@ final class UA_Multilang {
 	}
 
 	public function license_status( $force = false ) {
-		if ( 'pro' !== UA_MULTILANG_EDITION ) { return array( 'valid' => false, 'status' => 'free' ); }
-		if ( $this->is_local_site() ) { return array( 'valid' => true, 'status' => 'localhost' ); }
-		$cached = get_transient( 'ua_multilang_paybox_license' );
-		if ( ! $force && is_array( $cached ) && isset( $cached['valid'] ) ) { return $cached; }
+		// PayBox whitelist grants PRO to both FREE and PRO archives.
+		// Do not cache: whitelist changes must be reflected on the next request.
+		if ( $this->is_local_site() ) { return array( 'valid' => true, 'status' => 'localhost', 'environment' => 'local' ); }
 		$url = add_query_arg( array( 'service' => 'ua-multilang', 'domain' => $this->current_domain() ), 'https://uaserver.pp.ua/wp-json/upb/v1/status' );
-		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/1.0.3' ) ) );
-		$result = array( 'valid' => false, 'status' => 'unavailable' );
+		$response = wp_remote_get( $url, array( 'timeout' => 15, 'redirection' => 3, 'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/' . UA_MULTILANG_VERSION ) ) );
+		$result = array( 'valid' => false, 'status' => 'unavailable', 'environment' => '' );
 		if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
 			$data = json_decode( wp_remote_retrieve_body( $response ), true );
 			if ( is_array( $data ) ) {
-				$result = array( 'valid' => ! empty( $data['premium'] ) || ! empty( $data['valid'] ), 'status' => sanitize_key( $data['state'] ?? $data['status'] ?? 'unknown' ) );
+				$result = array(
+					'valid' => ! empty( $data['premium'] ) || ! empty( $data['valid'] ),
+					'status' => sanitize_key( $data['state'] ?? $data['status'] ?? 'unknown' ),
+					'environment' => sanitize_key( $data['environment'] ?? '' ),
+					'expires' => absint( $data['expires'] ?? 0 ),
+					'days_left' => absint( $data['days_left'] ?? 0 ),
+				);
 			}
 		}
-		set_transient( 'ua_multilang_paybox_license', $result, 5 * MINUTE_IN_SECONDS );
 		return $result;
 	}
 
 	public function is_pro( $default = false ) {
-		if ( 'pro' !== UA_MULTILANG_EDITION ) { return false; }
-		if ( $this->is_local_site() ) { return true; }
-		$license = $this->license_status();
+		$license = $this->license_status( true );
 		return ! empty( $license['valid'] );
 	}
 
@@ -859,18 +862,30 @@ final class UA_Multilang {
 		if ( ! is_admin() || ! current_user_can( 'manage_options' ) || ! function_exists( 'get_current_screen' ) ) { return; }
 		$screen = get_current_screen();
 		if ( ! $screen || false === strpos( (string) $screen->id, 'ua-multilang' ) ) { return; }
-		$url = 'https://uaserver.pp.ua/wp-json/uapm/v1/ad/ua-multilang';
-		$response = wp_safe_remote_get( $url, array(
-			'timeout' => 6,
-			'redirection' => 2,
-			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang-Admin-Ads/' . UA_MULTILANG_VERSION ),
-		) );
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) { return; }
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( ! is_array( $data ) || empty( $data['active'] ) || empty( $data['html'] ) ) { return; }
-		$html = wp_kses_post( (string) $data['html'] );
-		if ( '' === trim( $html ) ) { return; }
-		echo '<div class="ua-multilang-admin-promo" style="box-sizing:border-box;margin:18px 20px 24px 0;padding:12px 16px;background:#fff;border:1px solid #dcdcde;border-radius:8px;text-align:center;">' . $html . '</div>';
+
+		$headers = array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang-Admin-Promo/' . UA_MULTILANG_VERSION );
+		$config_response = wp_safe_remote_get( 'https://uaserver.pp.ua/wp-json/uapm/v1/project-config/ua-multilang', array( 'timeout' => 6, 'redirection' => 2, 'headers' => $headers ) );
+		$config = array();
+		if ( ! is_wp_error( $config_response ) && 200 === (int) wp_remote_retrieve_response_code( $config_response ) ) {
+			$decoded = json_decode( wp_remote_retrieve_body( $config_response ), true );
+			if ( is_array( $decoded ) ) { $config = $decoded; }
+		}
+
+		$ad_response = wp_safe_remote_get( 'https://uaserver.pp.ua/wp-json/uapm/v1/ad/ua-multilang', array( 'timeout' => 6, 'redirection' => 2, 'headers' => $headers ) );
+		$ad = array();
+		if ( ! is_wp_error( $ad_response ) && 200 === (int) wp_remote_retrieve_response_code( $ad_response ) ) {
+			$decoded = json_decode( wp_remote_retrieve_body( $ad_response ), true );
+			if ( is_array( $decoded ) ) { $ad = $decoded; }
+		}
+
+		$ad_html = ! empty( $ad['active'] ) && ! empty( $ad['html'] ) ? wp_kses_post( (string) $ad['html'] ) : '';
+		$banner_html = ! empty( $config['project_banner_html'] ) ? wp_kses_post( (string) $config['project_banner_html'] ) : '';
+		$projects_url = ! empty( $config['all_projects_url'] ) ? esc_url( $config['all_projects_url'] ) : 'https://uaserver.pp.ua/projects/';
+		echo '<div class="ua-multilang-admin-promo" style="box-sizing:border-box;margin:18px 20px 24px 0;padding:14px 16px;background:#fff;border:1px solid #dcdcde;border-radius:8px;text-align:center;">';
+		if ( '' !== trim( $ad_html ) ) { echo '<div class="ua-multilang-admin-ad">' . $ad_html . '</div>'; }
+		if ( '' !== trim( $banner_html ) ) { echo '<div class="ua-multilang-admin-banner" style="margin-top:10px;">' . $banner_html . '</div>'; }
+		if ( $projects_url ) { echo '<p style="margin:10px 0 0;"><a href="' . esc_url( $projects_url ) . '" target="_blank" rel="noopener noreferrer">Усі наші проєкти →</a></p>'; }
+		echo '</div>';
 	}
 
 	public function plugin_action_links( $links ) {
@@ -967,9 +982,12 @@ final class UA_Multilang_GitHub_Updater {
 	}
 
 	private static function package( $release ) {
+		$asset_name = ( defined( 'UA_MULTILANG_EDITION' ) && 'free' === UA_MULTILANG_EDITION )
+			? 'ua-multilang-free.zip'
+			: 'ua-multilang-pro.zip';
 		if ( ! empty( $release['assets'] ) && is_array( $release['assets'] ) ) {
 			foreach ( $release['assets'] as $asset ) {
-				if ( ! empty( $asset['name'] ) && 'ua-multilang-pro.zip' === strtolower( $asset['name'] ) && ! empty( $asset['browser_download_url'] ) ) {
+				if ( ! empty( $asset['name'] ) && $asset_name === strtolower( $asset['name'] ) && ! empty( $asset['browser_download_url'] ) ) {
 					return esc_url_raw( $asset['browser_download_url'] );
 				}
 			}
