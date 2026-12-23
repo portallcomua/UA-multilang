@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -58,6 +58,9 @@ AI provider settings and API credentials are managed centrally in UA Project Man
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.0.4 =
+* Enforce the Free translation quota from the central UA Project Manager plan and show an admin notice when the allowance is exhausted.
 
 = 1.0.3 =
 * Load project description, Free/PRO plan details, pricing and product page from central UA Project Manager.
