@@ -287,8 +287,9 @@ final class UA_Multilang {
 				<section class="ua-multilang-plan" style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:18px;margin:16px 0">
 					<h2><?php echo esc_html( $project['name'] ?? 'UA Multilang' ); ?></h2>
 					<?php
-					$description = (string) ( $project['product_description'] ?? '' );
-					if ( '' === trim( $description ) ) { $description = (string) ( $project['promo_short'] ?? $project['description'] ?? '' ); }
+					$description = trim( strip_shortcodes( (string) ( $project['product_description'] ?? '' ) ) );
+					if ( '' === $description ) { $description = (string) ( $project['promo_short'] ?? '' ); }
+					if ( '' === trim( $description ) ) { $description = (string) ( $project['description'] ?? '' ); }
 					if ( '' !== trim( $description ) ) {
 						echo '<div class="ua-multilang-product-description">' . wp_kses_post( wpautop( strip_shortcodes( $description ) ) ) . '</div>';
 					}
