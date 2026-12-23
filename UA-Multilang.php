@@ -329,7 +329,7 @@ final class UA_Multilang {
 						}
 					}
 					$usage = $this->free_usage_summary( $project );
-					if ( $usage ) { echo '<p class="ua-multilang-free-usage"><strong>' . esc_html( $t( 'Використання FREE:', 'FREE usage:' ) ) . '</strong> ' . esc_html( $usage ) . '</p>'; }
+					if ( $usage && empty( $license['valid'] ) ) { echo '<p class="ua-multilang-free-usage"><strong>' . esc_html( $t( 'Використання FREE:', 'FREE usage:' ) ) . '</strong> ' . esc_html( $usage ) . '</p>'; }
 					$price = ! empty( $service['price'] ) ? (string) $service['price'] : '';
 					if ( '' === $price ) {
 						foreach ( $plans as $plan ) {
@@ -339,7 +339,7 @@ final class UA_Multilang {
 							}
 						}
 					}
-					if ( $price ) { echo '<p class="ua-multilang-pro-price"><strong>' . esc_html( $t( 'Ціна PRO:', 'PRO price:' ) ) . '</strong> ' . esc_html( $price ) . '</p>'; }
+					if ( $price && empty( $license['valid'] ) ) { echo '<p class="ua-multilang-pro-price"><strong>' . esc_html( $t( 'Ціна PRO:', 'PRO price:' ) ) . '</strong> ' . esc_html( $price ) . '</p>'; }
 					// Use Freemius checkout first; product page is only a fallback.
 					$target = ! empty( $service['checkout_url'] ) ? $service['checkout_url'] : ( ! empty( $service['url'] ) ? $service['url'] : ( $project['product_page_url'] ?? '' ) );
 					if ( ! empty( $license['valid'] ) ) {
@@ -969,10 +969,16 @@ final class UA_Multilang_GitHub_Updater {
 							'tag_name' => $tag,
 							'html_url' => 'https://github.com/' . self::REPO . '/releases/tag/' . $encoded_tag,
 							'zipball_url' => 'https://github.com/' . self::REPO . '/archive/refs/tags/' . $encoded_tag . '.zip',
-							'assets' => array( array(
-								'name' => 'ua-multilang-pro.zip',
-								'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang-pro.zip',
-							) ),
+							'assets' => array(
+								array(
+									'name' => 'ua-multilang-free.zip',
+									'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang-free.zip',
+								),
+								array(
+									'name' => 'ua-multilang-pro.zip',
+									'browser_download_url' => 'https://github.com/' . self::REPO . '/releases/download/' . $encoded_tag . '/ua-multilang-pro.zip',
+								),
+							),
 						);
 					}
 				}
