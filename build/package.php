@@ -32,8 +32,8 @@ if ( false === $updater_at ) {
 	exit( 1 );
 }
 
-$free_source = substr( $source, 0, $updater_at );
-$free_source = preg_replace( '/^[ \t]*\* Update URI:.*\R/m', '', $free_source );
+// Keep the GitHub updater in FREE too; it selects the matching edition archive.
+$free_source = $source;
 $free_source = str_replace(
 	"if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }",
 	"define( 'UA_MULTILANG_EDITION', 'free' );",
