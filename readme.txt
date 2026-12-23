@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -47,17 +47,23 @@ The original Ukrainian URL remains unchanged. The English version uses /en/ at t
 
 = Where are Free and PRO plans configured? =
 
-In the UA Multilang project in UA Project Manager. The plugin reads plan descriptions, features, limits, pricing and the product page from the central project record.
+In the UA Multilang project in UA Project Manager. The plugin reads plan descriptions, features, limits, pricing and the product page from the central project record. The plugin can be installed on another WordPress site without installing UA Project Manager there.
 
 = Where do I configure the AI provider? =
 
-AI provider settings and API credentials are managed centrally in UA Project Manager. No API key field is shown in UA Multilang.
+AI provider settings and API credentials are managed centrally in UA Project Manager. The PRO translation request is sent to the central server after the domain license is verified. No API key field is shown in UA Multilang.
 
 = Does the plugin use Freemius SDK? =
 
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.0.3 =
+* Load project description, Free/PRO plan details, pricing and product page from central UA Project Manager.
+* Check PRO license and perform AI translation through central UA Project Manager; API keys remain on the central server.
+* Fetch admin footer promotion from the central UAPM advertising endpoint, only on UA Multilang admin screens.
+* Keep Free and PRO editions separate and require the named GitHub Release ZIP for PRO updates.
 
 = 1.0.2 =
 * Localized the administration interface for Ukrainian WordPress sites.
