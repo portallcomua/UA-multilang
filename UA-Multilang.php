@@ -673,6 +673,7 @@ final class UA_Multilang {
 		$position = isset( $settings['switcher_position'] ) ? $settings['switcher_position'] : 'shortcode';
 		if ( ! in_array( $position, array( 'header', 'menu' ), true ) ) { return; }
 		?>
+		<div class="ua-multilang-auto ua-multilang-theme-fallback-source" style="display:none" aria-hidden="true"><?php echo $this->switcher_shortcode(); ?></div>
 		<script id="ua-multilang-theme-fallback">
 		(function(){
 			function placeSwitcher(){
@@ -684,7 +685,7 @@ final class UA_Multilang {
 					if(!header){return;}
 					var target=header.querySelector('.header-inner, .site-header-inner, .container, .inside-header, .elementor-container')||header;
 					var wrapper=existing.closest('.ua-multilang-auto')||existing.closest('.ua-multilang-menu-item');
-					if(wrapper && wrapper.parentNode!==target){target.appendChild(wrapper);}
+					if(wrapper && wrapper.parentNode!==target){target.appendChild(wrapper); wrapper.style.display=''; wrapper.removeAttribute('aria-hidden');}
 					return;
 				}
 				if(position==='menu' && !document.querySelector('.ua-multilang-menu-item')){
