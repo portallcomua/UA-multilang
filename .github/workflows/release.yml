@@ -18,37 +18,37 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      WPORG_USERNAME: ${E} secrets.WPORG_USERNAME }}
-      WPORG_PASSWORD: ${E} secrets.WPORG_PASSWORD }}
+      WPORG_USERNAME: ${{ secrets.WPORG_USERNAME }}
+      WPORG_PASSWORD: ${{ secrets.WPORG_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
-          ref: ${E} github.ref_type == 'tag' && github.ref_name || 'main' }}
+          ref: ${{ github.ref_type == 'tag' && github.ref_name || 'main' }}
 
       - name: Resolve release tag
         id: release
         env:
-          INPUT_TAG: ${E} inputs.tag }}
-          PUSH_TAG: ${E} github.ref_name }}
-          REF_TYPE: ${E} github.ref_type }}
-          EVENT_NAME: ${E} github.event_name }}
-          GH_TOKEN: ${E} github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          PUSH_TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="$INPUT_TAG"
           elif [ "$REF_TYPE" = "tag" ]; then
             TAG="$PUSH_TAG"
           else
-            VERSION=$(sed -n 's/^[[:space:]]*\\* Version: \\([0-9.]*\\).*/\\1/p' UA-Multilang.php | head -n 1)
+            VERSION=$(sed -n 's/^[[:space:]]*\* Version: \([0-9.]*\).*/\1/p' UA-Multilang.php | head -n 1)
             test -n "$VERSION"
             TAG="v$VERSION"
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           PUBLISH="true"
           if [ "$EVENT_NAME" = "push" ] && gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "$REF_TYPE" = "branch" ] && git diff --name-only HEAD^ HEAD | grep -Eq '^(UA-Multilang\\.php|build/package\\.php|readme\\.txt|\\.github/workflows/release\\.yml)$'; then
+            if [ "$REF_TYPE" = "branch" ] && git diff --name-only HEAD^ HEAD | grep -Eq '^(UA-Multilang\.php|build/package\.php|readme\.txt|\.github/workflows/release\.yml)$'; then
               PUBLISH="true"
             else
               PUBLISH="false"
@@ -80,12 +80,12 @@ jobs:
 
       - name: Deploy Free edition to WordPress.org
         id: wporg
-        if: ${E} steps.release.outputs.publish == 'true' && env.WPORG_USERNAME != '' && env.WPORG_PASSWORD != '' }}
+        if: ${{ steps.release.outputs.publish == 'true' && env.WPORG_USERNAME != '' && env.WPORG_PASSWORD != '' }}
         continue-on-error: true
         uses: 10up/action-wordpress-plugin-deploy@stable
         env:
-          SVN_USERNAME: ${E} env.WPORG_USERNAME }}
-          SVN_PASSWORD: ${E} env.WPORG_PASSWORD }}
+          SVN_USERNAME: ${{ env.WPORG_USERNAME }}
+          SVN_PASSWORD: ${{ env.WPORG_PASSWORD }}
         with:
           slug: ua-multilang
           build-dir: dist/wporg
@@ -93,9 +93,9 @@ jobs:
       - name: Report WordPress.org deployment status
         if: steps.release.outputs.publish == 'true'
         run: |
-          if [ "${E} steps.wporg.outcome }}" = "success" ]; then
+          if [ "${{ steps.wporg.outcome }}" = "success" ]; then
             echo "Free edition deployed to WordPress.org."
-          elif [ "${E} steps.wporg.outcome }}" = "failure"; then
+          elif [ "${{ steps.wporg.outcome }}" = "failure"; then
             echo "WordPress.org deployment failed; GitHub Free/PRO release assets will still be published."
           else
             echo "WordPress.org deployment skipped because WPORG_USERNAME/WPORG_PASSWORD are not configured."
@@ -104,19 +104,19 @@ jobs:
       - name: Upload assets to existing release or create release
         if: steps.release.outputs.publish == 'true'
         env:
-          GH_TOKEN: ${E} github.token }}
-          RELEASE_TAG: ${E} steps.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" \\
-              dist/ua-multilang-pro.zip \\
-              dist/ua-multilang-free.zip \\
+            gh release upload "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
               --clobber
           else
-            gh release create "$RELEASE_TAG" \\
-              dist/ua-multilang-pro.zip \\
-              dist/ua-multilang-free.zip \\
-              --title "UA Multilang $RELEASE_TAG" \\
-              --target main \\
+            gh release create "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
+              --title "UA Multilang $RELEASE_TAG" \
+              --target main \
               --generate-notes
           fi
