@@ -45,7 +45,71 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           PUBLISH="true"
           if [ "$EVENT_NAME" = "push" ] && gh release view "$TAG" >/dev/null 2>&1; then
-            PUBLISH="false"
+            if [ "$REF_TYPE" = "branch" ] && git diff --name-only HEAD^ HEAD | grep -Eq '^(UA-Multilang.php|build/package.php|readme.txt|.github/workflows/release.yml)
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Selected release tag=$TAG; publish=$PUBLISH"
+      - name: Set up PHP
+        if: steps.release.outputs.publish == 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip
+      - name: Lint source
+        if: steps.release.outputs.publish == 'true'
+        run: php -l UA-Multilang.php
+      - name: Build Free and PRO archives
+        if: steps.release.outputs.publish == 'true'
+        run: php build/package.php
+      - name: Lint generated packages
+        if: steps.release.outputs.publish == 'true'
+        run: |
+          php -l dist/free/UA-Multilang/UA-Multilang.php
+          php -l dist/pro/UA-Multilang/UA-Multilang.php
+      - name: Deploy Free edition to WordPress.org
+        id: wporg
+        if: ${{ steps.release.outputs.publish == 'true' && secrets.WPORG_USERNAME != '' && secrets.WPORG_PASSWORD != '' }}
+        continue-on-error: true
+        uses: 10up/action-wordpress-plugin-deploy@stable
+        env:
+          SVN_USERNAME: ${{ secrets.WPORG_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.WPORG_PASSWORD }}
+        with:
+          slug: ua-multilang
+          build-dir: dist/wporg
+      - name: Report WordPress.org deployment status
+        if: ${{ steps.release.outputs.publish == 'true' }}
+        run: |
+          if [ "${{ steps.wporg.outcome }}" = "success" ]; then
+            echo "Free edition deployed to WordPress.org."
+          elif [ "${{ steps.wporg.outcome }}" = "failure" ]; then
+            echo "WordPress.org deployment failed; GitHub Free/PRO release assets will still be published."
+          else
+            echo "WordPress.org deployment skipped because WPORG_USERNAME/WPORG_PASSWORD are not configured."
+          fi
+      - name: Upload assets to existing release or create release
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              dist/ua-multilang-pro.zip \
+              dist/ua-multilang-free.zip \
+              --title "UA Multilang $RELEASE_TAG" \
+              --target main \
+              --generate-notes
+          fi
+; then
+              PUBLISH="true"
+            else
+              PUBLISH="false"
+            fi
           fi
           echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
           echo "Selected release tag=$TAG; publish=$PUBLISH"
