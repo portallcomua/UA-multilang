@@ -49,6 +49,7 @@ final class UA_Multilang {
 		add_filter( 'get_the_excerpt', array( $this, 'filter_excerpt' ), 20, 2 );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
 		add_action( 'save_post', array( $this, 'save_translation' ), 10, 2 );
+		add_action( 'admin_notices', array( $this, 'render_free_limit_notice' ) );
 		add_action( 'save_post', array( $this, 'schedule_auto_translation' ), 20, 3 );
 		add_action( 'ua_multilang_auto_translate', array( $this, 'run_auto_translation' ), 10, 1 );
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
@@ -236,6 +237,17 @@ final class UA_Multilang {
 		$title = isset( $_POST['ua_multilang_title'] ) ? sanitize_text_field( wp_unslash( $_POST['ua_multilang_title'] ) ) : '';
 		$excerpt = isset( $_POST['ua_multilang_excerpt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['ua_multilang_excerpt'] ) ) : '';
 		$content = isset( $_POST['ua_multilang_content'] ) ? wp_kses_post( wp_unslash( $_POST['ua_multilang_content'] ) ) : '';
+		$has_new_translation = ( '' !== $title || '' !== $content );
+		$had_translation = ( ! empty( $old['title'] ) || ! empty( $old['content'] ) );
+		if ( $has_new_translation && ! $had_translation && ! $this->is_pro() ) {
+			$project = $this->central_project_data();
+			$limit = $this->free_translation_limit( $project );
+			$used = $this->free_translation_count();
+			if ( $limit > 0 && $used >= $limit ) {
+				set_transient( 'ua_multilang_free_limit_notice_' . get_current_user_id(), 1, 2 * MINUTE_IN_SECONDS );
+				return;
+			}
+		}
 		$current_source_hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
 		$same_translation = isset( $old['title'], $old['excerpt'], $old['content'] )
 			&& $old['title'] === $title && $old['excerpt'] === $excerpt && $old['content'] === $content;
@@ -430,26 +442,69 @@ final class UA_Multilang {
 		return $html;
 	}
 
-	private function free_usage_summary( $project ) {
+	private function free_translation_limit( $project ) {
 		$plans = isset( $project['plans'] ) && is_array( $project['plans'] ) ? $project['plans'] : array();
-		$limit = 0;
 		foreach ( $plans as $plan ) {
-			if ( 'free' === sanitize_key( $plan['type'] ?? '' ) ) { $limit = $this->find_free_translation_limit( $plan['limits'] ?? array() ); break; }
+			if ( 'free' === sanitize_key( $plan['type'] ?? '' ) ) {
+				return $this->find_free_translation_limit( $plan['limits'] ?? array() );
+			}
 		}
+		return 0;
+	}
+
+	private function free_translation_count( $exclude_post_id = 0 ) {
 		$posts = get_posts( array(
-			'post_type' => array( 'post', 'page' ), 'post_status' => array( 'publish', 'draft', 'private', 'pending' ),
-			'numberposts' => -1, 'fields' => 'ids', 'meta_key' => self::META_KEY, 'suppress_filters' => true,
+			'post_type' => array( 'post', 'page' ),
+			'post_status' => array( 'publish', 'draft', 'private', 'pending' ),
+			'numberposts' => -1,
+			'fields' => 'ids',
+			'meta_key' => self::META_KEY,
+			'suppress_filters' => true,
 		) );
 		$used = 0;
 		foreach ( (array) $posts as $post_id ) {
+			if ( absint( $exclude_post_id ) === absint( $post_id ) ) { continue; }
 			$data = $this->translation_for( $post_id );
 			if ( ! empty( $data['content'] ) || ! empty( $data['title'] ) ) { $used++; }
 		}
-		if ( $limit > 0 ) {
-			return sprintf( '%1$d / %2$d · %3$s %4$d', $used, $limit, ( 0 === strpos( strtolower( (string) get_locale() ), 'uk' ) ? 'залишилося:' : 'remaining:' ), max( 0, $limit - $used ) );
-		}
-		return sprintf( ( 0 === strpos( strtolower( (string) get_locale() ), 'uk' ) ? 'Створено перекладів: %d' : 'Translations created: %d' ), $used );
+		return $used;
 	}
+
+	private function free_usage_summary( $project ) {
+		$limit = $this->free_translation_limit( $project );
+		$used = $this->free_translation_count();
+		if ( $limit > 0 ) {
+			return sprintf(
+				'%1$d / %2$d · %3$s %4$d',
+				$used,
+				$limit,
+				0 === strpos( strtolower( (string) get_locale() ), 'uk' ) ? 'залишилося:' : 'remaining:',
+				max( 0, $limit - $used )
+			);
+		}
+		return sprintf(
+			0 === strpos( strtolower( (string) get_locale() ), 'uk' ) ? 'Створено перекладів: %d' : 'Translations created: %d',
+			$used
+		);
+	}
+
+	public function render_free_limit_notice() {
+		$key = 'ua_multilang_free_limit_notice_' . get_current_user_id();
+		if ( ! get_transient( $key ) ) { return; }
+		delete_transient( $key );
+		$project = $this->central_project_data();
+		$target = ! empty( $project['product_page_url'] ) ? $project['product_page_url'] : '';
+		$uk = 0 === strpos( strtolower( (string) get_locale() ), 'uk' );
+		$message = $uk
+			? 'Безкоштовний ліміт перекладів вичерпано. Наявні переклади збережені; для додавання нових перейдіть на PRO.'
+			: 'The Free translation limit has been reached. Existing translations are preserved; upgrade to PRO to add more.';
+		echo '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $message );
+		if ( $target && wp_http_validate_url( $target ) ) {
+			echo ' <a href="' . esc_url( $target ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $uk ? 'Перейти до PRO' : 'Go to PRO' ) . '</a>';
+		}
+		echo '</p></div>';
+	}
+
 
 	private function find_free_translation_limit( $data ) {
 		if ( is_string( $data ) ) { $decoded = json_decode( $data, true ); if ( is_array( $decoded ) ) { $data = $decoded; } }
