@@ -51,6 +51,7 @@ final class UA_Multilang {
 		add_filter( 'get_the_archive_title', array( $this, 'filter_archive_title' ), 20 );
 		add_filter( 'get_the_archive_description', array( $this, 'filter_archive_description' ), 20 );
 		add_filter( 'widget_title', array( $this, 'filter_system_text' ), 20 );
+		add_filter( 'date_i18n', array( $this, 'filter_date_i18n' ), 20, 4 );
 		add_filter( 'nav_menu_item_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'nav_menu_link_attributes', array( $this, 'translate_menu_link' ), 20, 4 );
 		add_filter( 'login_url', array( $this, 'filter_login_url' ), 20, 3 );
@@ -265,6 +266,19 @@ final class UA_Multilang {
 			}
 		}
 		return $map;
+	}
+
+	public function filter_date_i18n( $date, $format, $timestamp, $gmt ) {
+		if ( 'en' !== $this->request_language || is_admin() ) { return $date; }
+		$months = array(
+			'Січня' => 'January', 'Січень' => 'January', 'Лютого' => 'February', 'Лютий' => 'February',
+			'Березня' => 'March', 'Березень' => 'March', 'Квітня' => 'April', 'Квітень' => 'April',
+			'Травня' => 'May', 'Травень' => 'May', 'Червня' => 'June', 'Червень' => 'June',
+			'Липня' => 'July', 'Липень' => 'July', 'Серпня' => 'August', 'Серпень' => 'August',
+			'Вересня' => 'September', 'Вересень' => 'September', 'Жовтня' => 'October', 'Жовтень' => 'October',
+			'Листопада' => 'November', 'Листопад' => 'November', 'Грудня' => 'December', 'Грудень' => 'December',
+		);
+		return str_replace( array_keys( $months ), array_values( $months ), $date );
 	}
 
 	public function filter_system_text( $text ) {
