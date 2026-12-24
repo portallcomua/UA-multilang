@@ -228,7 +228,37 @@ final class UA_Multilang {
 		}
 		$post_id = get_the_ID();
 		$data = $this->translation_for( $post_id );
-		return isset( $data['content'] ) && '' !== $data['content'] ? wp_kses_post( $data['content'] ) : $content;
+		$content = isset( $data['content'] ) && '' !== $data['content'] ? wp_kses_post( $data['content'] ) : $content;
+		return $this->rewrite_internal_content_links( $content );
+	}
+
+	private function rewrite_internal_content_links( $content ) {
+		if ( 'en' !== $this->request_language || is_admin() || false === strpos( $content, 'href=' ) ) { return $content; }
+		$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		return preg_replace_callback( '/href=("|\\\')(.*?)\\1/i', function( $match ) use ( $site_host ) {
+			$original = html_entity_decode( $match[2], ENT_QUOTES, get_bloginfo( 'charset' ) ?: 'UTF-8' );
+			$host = strtolower( (string) wp_parse_url( $original, PHP_URL_HOST ) );
+			if ( $host && $host !== $site_host ) { return $match[0]; }
+			if ( preg_match( '~/en/?(?:[?#].*)?$~', $original ) ) { return $match[0]; }
+			$absolute = $host ? $original : home_url( '/' . ltrim( $original, '/' ) );
+			$post_id = url_to_postid( $absolute );
+			if ( $post_id ) {
+				$target = trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( $post_id ) ) ) . 'en/';
+				return 'href=' . $match[1] . esc_url( $target ) . $match[1];
+			}
+			$path = trim( (string) wp_parse_url( $absolute, PHP_URL_PATH ), '/' );
+			$segments = explode( '/', $path );
+			$slug = sanitize_title( end( $segments ) );
+			$term = $slug ? get_term_by( 'slug', $slug, 'category' ) : false;
+			if ( $term && ! is_wp_error( $term ) ) {
+				$term_url = get_term_link( $term );
+				if ( ! is_wp_error( $term_url ) ) {
+					$target = trailingslashit( preg_replace( '~/en/?$~', '/', $term_url ) ) . 'en/';
+					return 'href=' . $match[1] . esc_url( $target ) . $match[1];
+				}
+			}
+			return $match[0];
+		}, $content );
 	}
 
 	public function filter_excerpt( $excerpt, $post ) {
@@ -326,7 +356,8 @@ final class UA_Multilang {
 		$logo = ! empty( $settings['site_logo_en'] ) ? esc_url( $settings['site_logo_en'] ) : '';
 		if ( ! $logo ) { return $html; }
 		$alt = ! empty( $settings['site_name_en'] ) ? $settings['site_name_en'] : get_bloginfo( 'name' );
-		return '<a href="' . esc_url( home_url( '/' ) ) . '" class="custom-logo-link" rel="home"><img src="' . $logo . '" class="custom-logo" alt="' . esc_attr( $alt ) . '" decoding="async" /></a>';
+		$home = 'en' === $this->request_language ? home_url( '/en/' ) : home_url( '/' );
+		return '<a href="' . esc_url( $home ) . '" class="custom-logo-link" rel="home"><img src="' . $logo . '" class="custom-logo" alt="' . esc_attr( $alt ) . '" decoding="async" /></a>';
 	}
 
 	public function filter_site_description( $description ) {
@@ -367,7 +398,7 @@ final class UA_Multilang {
 			if ( $redirect_post_id ) {
 				$redirect_translation = $this->translation_for( $redirect_post_id );
 				if ( ! empty( $redirect_translation['title'] ) || ! empty( $redirect_translation['content'] ) ) {
-					$query[ $redirect_key ] = trailingslashit( get_permalink( $redirect_post_id ) ) . 'en/';
+					$query[ $redirect_key ] = trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( $redirect_post_id ) ) ) . 'en/';
 					$url = add_query_arg( $query, remove_query_arg( array( 'redirect', 'redirect_to' ), $url ) );
 					$atts['href'] = $url;
 				}
@@ -1009,6 +1040,7 @@ final class UA_Multilang {
 			if ( ! is_array( $data ) || empty( $data['name'] ) ) { return; }
 			$uk = get_term_link( $term );
 			if ( is_wp_error( $uk ) ) { return; }
+			$uk = preg_replace( '~/en/?$~', '/', $uk );
 			$en = trailingslashit( $uk ) . 'en/';
 			echo "\n<link rel=\"alternate\" hreflang=\"uk\" href=\"" . esc_url( $uk ) . "\" />\n";
 			echo "<link rel=\"alternate\" hreflang=\"en\" href=\"" . esc_url( $en ) . "\" />\n";
@@ -1019,7 +1051,7 @@ final class UA_Multilang {
 		$post_id = get_queried_object_id();
 		$data = $this->translation_for( $post_id );
 		if ( empty( $data['content'] ) && empty( $data['title'] ) ) { return; }
-		$uk = get_permalink( $post_id );
+		$uk = preg_replace( '~/en/?$~', '/', get_permalink( $post_id ) );
 		$en = trailingslashit( $uk ) . 'en/';
 		echo "\n<link rel=\"alternate\" hreflang=\"uk\" href=\"" . esc_url( $uk ) . "\" />\n";
 		echo "<link rel=\"alternate\" hreflang=\"en\" href=\"" . esc_url( $en ) . "\" />\n";
@@ -1031,11 +1063,11 @@ final class UA_Multilang {
 			$term = get_queried_object();
 			if ( $term instanceof WP_Term ) {
 				$url = get_term_link( $term );
-				if ( ! is_wp_error( $url ) ) { return trailingslashit( $url ) . 'en/'; }
+				if ( ! is_wp_error( $url ) ) { return trailingslashit( preg_replace( '~/en/?$~', '/', $url ) ) . 'en/'; }
 			}
 		}
 		if ( 'en' === $this->request_language && is_singular( array( 'post', 'page' ) ) ) {
-			return trailingslashit( get_permalink( get_queried_object_id() ) ) . 'en/';
+			return trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( get_queried_object_id() ) ) ) . 'en/';
 		}
 		return $canonical;
 	}
