@@ -26,6 +26,7 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 - English routes for the front page, posts, pages and categories; missing translations do not break navigation.
 - Language-aware internal links in menus, WordPress-generated permalinks and post content.
 - Extended dictionary matching for contextual/plural WordPress strings and standard block headings, paragraphs and buttons.
+- PRO background queues discover and translate Ukrainian menu labels, classic widget headings, supported WordPress theme/plugin strings, standard block text, site name/tagline and visited posts/pages. Results are cached; manual translations are preserved.
 - hreflang and canonical support for posts, pages and translated category archives.
 - Category archive language switching that preserves the current category URL; category name and description translations are stored as term metadata.
 - English site name and tagline fields plus a manual Ukrainian-to-English dictionary for menu labels, widget headings and theme/system strings.
@@ -67,7 +68,7 @@ WordPress 6.2+, PHP 7.4+. The plugin checks capabilities and nonces for editor a
 
 A manual language choice is saved for 30 days and is applied on subsequent requests. WordPress-generated internal links, menu links and recognized internal links in post content keep visitors in the selected language. English routes remain valid even if a particular item has not yet been translated; until its English text is generated, the original text is used as a fallback rather than returning a 404. Search-engine crawlers are not redirected by browser-language detection.
 
-The system dictionary can match regular, context-aware and plural WordPress strings, menu labels, classic widget titles and standard content-block text. Dynamic text that a theme or plugin outputs without WordPress translation hooks still needs a corresponding dictionary entry or an explicit integration.
+On PRO sites, untranslated Ukrainian interface strings are queued for background AI translation as they are encountered in WordPress gettext hooks, menu labels, classic widget titles and supported standard blocks. Visited posts/pages are also queued for translation when no English version exists. Category names and descriptions are translated in the background. Results are cached and manually edited translations are preserved. Dynamic text emitted directly by a theme/plugin without WordPress hooks or supported blocks cannot be discovered automatically; it needs a dictionary entry or a dedicated integration.
 
 ## Category and system translations (1.2.0)
 
