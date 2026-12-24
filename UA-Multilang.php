@@ -538,7 +538,9 @@ final class UA_Multilang {
 	public function filter_comment_text( $text, $comment = null, $args = array() ) {
 		if ( 'en' !== $this->request_language || is_admin() || ! $comment instanceof WP_Comment ) { return $text; }
 		$translated = get_comment_meta( $comment->comment_ID, '_ua_multilang_comment_en', true );
-		return $translated ? $translated : $text;
+		if ( $translated ) { return $translated; }
+		if ( ! wp_next_scheduled( 'ua_multilang_translate_comment', array( (int) $comment->comment_ID ) ) ) { wp_schedule_single_event( time() + 10, 'ua_multilang_translate_comment', array( (int) $comment->comment_ID ) ); }
+		return $text;
 	}
 
 	public function run_category_translation( $term_id ) {
