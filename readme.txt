@@ -26,7 +26,7 @@ Features:
 * Manual language choice is stored in a site-wide cookie and remains active while visitors navigate to other pages.
 * English routes are supported for the front page, posts, pages and categories; missing translations do not break navigation with a 404.
 * Internal links in translated post content, generated WordPress permalinks, category links and menu links stay in English mode.
-* On PRO sites, the rendered interface (menus, widget headings, buttons, theme/plugin labels, form hints and dynamic elements) is translated visually in the browser through AI batches. Interface translations are not saved in the WordPress database; a small cache stays only in the visitor's browser.
+* On PRO sites, the rendered interface (menus, widget headings, buttons, theme/plugin labels, form hints and dynamic elements) is translated visually in the browser in both Ukrainian and English directions through AI batches. Interface translations are not saved in the WordPress database; separate small caches stay only in the visitor's browser.
 * hreflang and canonical support for translated categories and posts.
 * English translation sitemap.
 * Compatibility filters for Yoast SEO and Rank Math.
@@ -65,6 +65,11 @@ AI provider settings and API credentials are managed centrally in UA Project Man
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.4.2 =
+* Add target-language support to the central UAPM AI translation API.
+* Translate eligible interface text in both directions: Ukrainian to English and English to Ukrainian.
+* Keep separate browser-only phrase caches per target language; keep page/post content out of the visual interface pass.
 
 = 1.4.1 =
 * Keep license checks out of the synchronous page-rendering path; the visual translation endpoint verifies PRO asynchronously.
