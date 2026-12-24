@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.4.1
+ * Version: 1.4.2
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.4.1' );
+define( 'UA_MULTILANG_VERSION', '1.4.2' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -1177,7 +1177,12 @@ final class UA_Multilang {
 		foreach ( $texts as $index => $text ) {
 			if ( ! is_string( $text ) ) { continue; }
 			$text = trim( $text );
-			if ( '' === $text || strlen( $text ) > 500 || ! preg_match( '/[\p{Cyrillic}]/u', $text ) ) { continue; }
+			$target_language = isset( $_POST['target_language'] ) ? sanitize_key( wp_unslash( $_POST['target_language'] ) ) : 'en';
+			if ( ! in_array( $target_language, array( 'uk', 'en' ), true ) ) { $target_language = 'en'; }
+			$has_source_language = 'en' === $target_language
+				? (bool) preg_match( '/[\p{Cyrillic}]/u', $text )
+				: (bool) preg_match( '/[A-Za-z]{2,}/', $text ) && ! preg_match( '/[\p{Cyrillic}]/u', $text ) && ! preg_match( '/(https?:\/\/|www\.|@)/i', $text );
+			if ( '' === $text || strlen( $text ) > 500 || ! $has_source_language ) { continue; }
 			$id = count( $valid );
 			$valid[ $id ] = $text;
 			$markup .= '<span id="ua-ml-visual-' . $id . '">' . esc_html( $text ) . '</span>';
@@ -1193,7 +1198,7 @@ final class UA_Multilang {
 			'post_type' => 'post',
 			'post_status' => 'publish',
 		) );
-		$result = $this->request_translation( $fake );
+		$result = $this->request_translation( $fake, $target_language );
 		if ( is_wp_error( $result ) ) {
 			wp_send_json_error( array( 'message' => $result->get_error_message() ), 502 );
 		}
@@ -1214,7 +1219,8 @@ final class UA_Multilang {
 	}
 
 	public function visual_translate_script() {
-		if ( is_admin() || 'en' !== $this->request_language ) { return; }
+		if ( is_admin() ) { return; }
+		$target_language = 'en' === $this->request_language ? 'en' : 'uk';
 		$endpoint = admin_url( 'admin-ajax.php' );
 		$nonce = wp_create_nonce( 'ua_multilang_visual_translate' );
 		?>
@@ -1225,7 +1231,8 @@ final class UA_Multilang {
 			window.__uaMultilangVisualTranslator=true;
 			var endpoint=<?php echo wp_json_encode( $endpoint ); ?>;
 			var nonce=<?php echo wp_json_encode( $nonce ); ?>;
-			var cacheKey='ua_multilang_visual_en_v1';
+			var targetLanguage=<?php echo wp_json_encode( $target_language ); ?>;
+			var cacheKey='ua_multilang_visual_'+targetLanguage+'_v2';
 			var cache={};
 			try{cache=JSON.parse(localStorage.getItem(cacheKey)||'{}')||{};}catch(e){cache={};}
 			var queue=[];
@@ -1234,7 +1241,10 @@ final class UA_Multilang {
 			var timer=0;
 			var disabled=false;
 			var excluded='script,style,noscript,template,code,pre,textarea,input,select,option,svg,canvas,iframe,button[aria-hidden="true"],[contenteditable="true"],[translate="no"],.notranslate,.ua-multilang-switcher,.entry-content,.wp-block-post-content,.post-content,.post-body,article';
-			function hasCyrillic(value){return /[\u0400-\u04FF]/.test(value);}
+			function hasSourceLanguage(value){
+				if(targetLanguage==='en'){return /[\u0400-\u04FF]/.test(value);}
+				return /[A-Za-z]{2,}/.test(value)&&!/[\u0400-\u04FF]/.test(value)&&!/(https?:\/\/|www\.|@)/i.test(value);
+			}
 			function clean(value){return String(value||'').replace(/\s+/g,' ').trim();}
 			function saveCache(){
 				try{
@@ -1257,7 +1267,7 @@ final class UA_Multilang {
 				var source=clean(raw);
 				var attemptKey=kind==='attr'?'attr:'+name:'text';
 				var seen=attempted.get(target)||new Set();
-				if(disabled||!source||source.length>500||!hasCyrillic(source)||seen.has(attemptKey)){return;}
+				if(disabled||!source||source.length>500||!hasSourceLanguage(source)||seen.has(attemptKey)){return;}
 				seen.add(attemptKey);attempted.set(target,seen);
 				var job={target:target,kind:kind,name:name,source:source};
 				if(cache[source]){applyJob(job,cache[source]);return;}
@@ -1301,6 +1311,7 @@ final class UA_Multilang {
 				body.set('action','ua_multilang_visual_translate');
 				body.set('nonce',nonce);
 				body.set('texts',JSON.stringify(batch));
+				body.set('target_language',targetLanguage);
 				fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:body.toString()})
 				.then(function(response){return response.json().then(function(data){if(response.status===403||response.status===429){disabled=true;queue=[];queued=Object.create(null);return null;}return data;});})
 				.then(function(response){
@@ -1329,7 +1340,8 @@ final class UA_Multilang {
 		<?php
 	}
 
-	private function request_translation( $post ) {
+	private function request_translation( $post, $target_language = 'en' ) {
+		$target_language = in_array( $target_language, array( 'uk', 'en' ), true ) ? $target_language : 'en';
 		if ( ! $post instanceof WP_Post ) {
 			return new WP_Error( 'ua_multilang_invalid_post', 'Запис не знайдено.' );
 		}
@@ -1340,6 +1352,7 @@ final class UA_Multilang {
 			'headers' => array( 'Accept' => 'application/json', 'User-Agent' => 'UA-Multilang/' . UA_MULTILANG_VERSION ),
 			'body' => array(
 				'domain' => $this->current_domain(),
+				'target_language' => $target_language,
 				'title' => $post->post_title,
 				'excerpt' => $post->post_excerpt,
 				'content' => $post->post_content,
