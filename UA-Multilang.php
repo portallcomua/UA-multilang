@@ -336,6 +336,22 @@ final class UA_Multilang {
 	public function translate_menu_link( $atts, $item, $args, $depth ) {
 		if ( 'en' !== $this->request_language || empty( $atts['href'] ) ) { return $atts; }
 		$url = $atts['href'];
+		$query = array();
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		foreach ( array( 'redirect', 'redirect_to' ) as $redirect_key ) {
+			if ( empty( $query[ $redirect_key ] ) ) { continue; }
+			$redirect_url = esc_url_raw( $query[ $redirect_key ] );
+			$source_redirect = preg_replace( '~/en/?$~', '/', $redirect_url );
+			$redirect_post_id = url_to_postid( $source_redirect );
+			if ( $redirect_post_id ) {
+				$redirect_translation = $this->translation_for( $redirect_post_id );
+				if ( ! empty( $redirect_translation['title'] ) || ! empty( $redirect_translation['content'] ) ) {
+					$query[ $redirect_key ] = trailingslashit( get_permalink( $redirect_post_id ) ) . 'en/';
+					$url = add_query_arg( $query, remove_query_arg( array( 'redirect', 'redirect_to' ), $url ) );
+					$atts['href'] = $url;
+				}
+			}
+		}
 		$slug_path = trim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
 		if ( '' === $slug_path || preg_match( '~(^|/)en/?$~', $slug_path ) ) { return $atts; }
 		$segments = explode( '/', $slug_path );
