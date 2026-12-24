@@ -74,6 +74,8 @@ final class UA_Multilang {
 		add_action( 'comment_post', array( $this, 'schedule_comment_translation' ), 20, 3 );
 		add_action( 'ua_multilang_translate_comment', array( $this, 'run_comment_translation' ), 10, 1 );
 		add_action( 'ua_multilang_translate_category', array( $this, 'run_category_translation' ), 10, 1 );
+		add_action( 'ua_multilang_system_translation_worker', array( $this, 'run_system_translation_worker' ) );
+		add_action( 'ua_multilang_on_demand_post_worker', array( $this, 'run_on_demand_post_worker' ) );
 		add_action( 'wp_ajax_ua_multilang_category_bulk_start', array( $this, 'ajax_category_bulk_start' ) );
 		add_action( 'wp_ajax_ua_multilang_category_bulk_status', array( $this, 'ajax_category_bulk_status' ) );
 		add_action( 'ua_multilang_category_bulk_worker', array( $this, 'run_category_bulk_worker' ) );
@@ -220,7 +222,9 @@ final class UA_Multilang {
 			return $title;
 		}
 		$data = $this->translation_for( $post_id );
-		return ! empty( $data['title'] ) ? $data['title'] : $title;
+		if ( ! empty( $data['title'] ) ) { return $data['title']; }
+		$this->queue_post_translation( $post_id );
+		return $title;
 	}
 
 	public function filter_content( $content ) {
@@ -229,6 +233,7 @@ final class UA_Multilang {
 		}
 		$post_id = get_the_ID();
 		$data = $this->translation_for( $post_id );
+		if ( empty( $data['content'] ) ) { $this->queue_post_translation( $post_id ); }
 		$content = isset( $data['content'] ) && '' !== $data['content'] ? wp_kses_post( $data['content'] ) : $content;
 		return $this->rewrite_internal_content_links( $content );
 	}
@@ -267,7 +272,9 @@ final class UA_Multilang {
 			return $excerpt;
 		}
 		$data = $this->translation_for( $post->ID );
-		return ! empty( $data['excerpt'] ) ? $data['excerpt'] : $excerpt;
+		if ( ! empty( $data['excerpt'] ) ) { return $data['excerpt']; }
+		$this->queue_post_translation( $post->ID );
+		return $excerpt;
 	}
 
 
@@ -312,6 +319,83 @@ final class UA_Multilang {
 		if ( '' === $name && $this->is_pro() ) { wp_schedule_single_event( time() + 5, 'ua_multilang_translate_category', array( (int) $term_id ) ); }
 	}
 
+	private function queue_system_translation( $text ) {
+		$source = trim( wp_strip_all_tags( (string) $text ) );
+		if ( '' === $source || strlen( $source ) > 300 || false !== strpos( $source, '|' ) || ! preg_match( '/[\\p{Cyrillic}]/u', $source ) ) { return; }
+		$map = $this->system_translation_map();
+		if ( isset( $map[ $source ] ) ) { return; }
+		$queue = get_option( 'ua_multilang_system_translation_queue', array() );
+		if ( ! is_array( $queue ) ) { $queue = array(); }
+		if ( ! in_array( $source, $queue, true ) && count( $queue ) < 500 ) {
+			$queue[] = $source;
+			update_option( 'ua_multilang_system_translation_queue', $queue, false );
+		}
+		if ( $queue && ! wp_next_scheduled( 'ua_multilang_system_translation_worker' ) ) { wp_schedule_single_event( time() + 15, 'ua_multilang_system_translation_worker' ); }
+	}
+
+	public function run_system_translation_worker() {
+		if ( get_transient( 'ua_multilang_system_translation_lock' ) ) { return; }
+		$queue = get_option( 'ua_multilang_system_translation_queue', array() );
+		if ( ! is_array( $queue ) || ! $queue ) { return; }
+		if ( ! $this->is_pro() ) { delete_option( 'ua_multilang_system_translation_queue' ); return; }
+		set_transient( 'ua_multilang_system_translation_lock', 1, 3 * MINUTE_IN_SECONDS );
+		$source = (string) array_shift( $queue );
+		update_option( 'ua_multilang_system_translation_queue', $queue, false );
+		$fake = new WP_Post( (object) array( 'ID' => 0, 'post_title' => $source, 'post_excerpt' => $source, 'post_content' => $source, 'post_type' => 'post', 'post_status' => 'publish' ) );
+		$result = $this->request_translation( $fake );
+		if ( ! is_wp_error( $result ) ) {
+			$target = ! empty( $result['title'] ) ? sanitize_text_field( $result['title'] ) : sanitize_text_field( wp_strip_all_tags( $result['content'] ?? '' ) );
+			if ( '' !== $target && $target !== $source ) {
+				$settings = get_option( self::OPT_KEY, array() );
+				$raw = isset( $settings['system_dictionary'] ) ? trim( (string) $settings['system_dictionary'] ) : '';
+				$settings['system_dictionary'] = $raw . ( '' !== $raw ? "\\n" : '' ) . $source . ' | ' . $target;
+				update_option( self::OPT_KEY, $settings );
+			}
+		}
+		delete_transient( 'ua_multilang_system_translation_lock' );
+		if ( $queue ) { wp_schedule_single_event( time() + 10, 'ua_multilang_system_translation_worker' ); }
+	}
+
+	private function queue_post_translation( $post_id ) {
+		$post = get_post( absint( $post_id ) );
+		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) { return; }
+		$data = $this->translation_for( $post->ID );
+		if ( ! empty( $data['content'] ) && ! empty( $data['title'] ) ) { return; }
+		$queue = get_option( 'ua_multilang_on_demand_post_queue', array() );
+		if ( ! is_array( $queue ) ) { $queue = array(); }
+		if ( ! in_array( (int) $post->ID, $queue, true ) && count( $queue ) < 300 ) {
+			$queue[] = (int) $post->ID;
+			update_option( 'ua_multilang_on_demand_post_queue', $queue, false );
+		}
+		if ( $queue && ! wp_next_scheduled( 'ua_multilang_on_demand_post_worker' ) ) { wp_schedule_single_event( time() + 10, 'ua_multilang_on_demand_post_worker' ); }
+	}
+
+	public function run_on_demand_post_worker() {
+		if ( get_transient( 'ua_multilang_on_demand_post_lock' ) ) { return; }
+		$queue = get_option( 'ua_multilang_on_demand_post_queue', array() );
+		if ( ! is_array( $queue ) || ! $queue ) { return; }
+		if ( ! $this->is_pro() ) { delete_option( 'ua_multilang_on_demand_post_queue' ); return; }
+		set_transient( 'ua_multilang_on_demand_post_lock', 1, 3 * MINUTE_IN_SECONDS );
+		$post_id = absint( array_shift( $queue ) );
+		update_option( 'ua_multilang_on_demand_post_queue', $queue, false );
+		$post = get_post( $post_id );
+		if ( $post && 'publish' === $post->post_status ) {
+			$existing = $this->translation_for( $post_id );
+			if ( empty( $existing['status'] ) || ! in_array( $existing['status'], array( 'manual', 'needs_review' ), true ) ) {
+				$hash = hash( 'sha256', $post->post_title . "\\n" . $post->post_excerpt . "\\n" . $post->post_content );
+				if ( empty( $existing['source_hash'] ) || ! hash_equals( $existing['source_hash'], $hash ) ) {
+					$result = $this->request_translation( $post );
+					if ( ! is_wp_error( $result ) ) {
+						$result['status'] = 'auto'; $result['source_hash'] = $hash; $result['updated'] = current_time( 'mysql' );
+						update_post_meta( $post_id, self::META_KEY, array( 'en' => $result, 'schema' => 1 ) );
+					}
+				}
+			}
+		}
+		delete_transient( 'ua_multilang_on_demand_post_lock' );
+		if ( $queue ) { wp_schedule_single_event( time() + 10, 'ua_multilang_on_demand_post_worker' ); }
+	}
+
 	private function system_translation_map() {
 		$settings = get_option( self::OPT_KEY, array() );
 		$raw = (string) ( $settings['system_dictionary'] ?? '' );
@@ -342,7 +426,9 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $text; }
 		$key = trim( wp_strip_all_tags( (string) $text ) );
 		$map = $this->system_translation_map();
-		return isset( $map[ $key ] ) ? str_replace( $key, $map[ $key ], $text ) : $text;
+		if ( isset( $map[ $key ] ) ) { return str_replace( $key, $map[ $key ], $text ); }
+		$this->queue_system_translation( $key );
+		return $text;
 	}
 
 	public function filter_site_name( $name ) {
@@ -924,6 +1010,7 @@ final class UA_Multilang {
 		$map = $this->system_translation_map();
 		if ( isset( $map[ $text ] ) ) { return $map[ $text ]; }
 		if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
+		$this->queue_system_translation( $text );
 		return $translated;
 	}
 
@@ -933,6 +1020,7 @@ final class UA_Multilang {
 		$key = 1 === (int) $number ? $single : $plural;
 		if ( isset( $map[ $key ] ) ) { return $map[ $key ]; }
 		if ( isset( $map[ $translation ] ) ) { return $map[ $translation ]; }
+		$this->queue_system_translation( $key );
 		return $translation;
 	}
 
@@ -941,8 +1029,9 @@ final class UA_Multilang {
 		$map = $this->system_translation_map();
 		if ( ! $map ) { return $content; }
 		$name = isset( $block['blockName'] ) ? $block['blockName'] : '';
-		if ( in_array( $name, array( 'core/heading', 'core/paragraph', 'core/button', 'core/quote', 'core/pullquote', 'core/list' ), true ) ) {
+		if ( in_array( $name, array( 'core/heading', 'core/paragraph', 'core/button', 'core/quote', 'core/pullquote', 'core/list', 'core/legacy-widget', 'core/widget-group' ), true ) ) {
 			foreach ( $map as $source => $target ) { $content = str_replace( $source, $target, $content ); }
+			$this->queue_system_translation( $block['innerHTML'] ?? '' );
 		}
 		return $content;
 	}
@@ -1422,6 +1511,7 @@ final class UA_Multilang {
 			if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
 			return $translated;
 		}
+		if ( ! is_admin() && 'en' === $this->request_language ) { $this->queue_system_translation( $original ); }
 		if ( ! is_admin() || 'ua-multilang' !== $domain || 0 !== strpos( strtolower( (string) get_locale() ), 'uk' ) ) { return $translated; }
 		$map = array(
 			'UA Multilang — English version' => 'UA Multilang — англійська версія',
