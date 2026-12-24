@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,6 +23,10 @@ Features:
 * Bulk translation buttons for all published posts or all published pages, processed through a resumable background queue without overwriting manual translations.
 * English category archive routes using the original category URL plus /en/, with translated archive names and descriptions.
 * Language switcher preserves the current category archive instead of falling back to the front page.
+* Manual language choice is stored in a site-wide cookie and remains active while visitors navigate to other pages.
+* English routes are supported for the front page, posts, pages and categories; missing translations do not break navigation with a 404.
+* Internal links in translated post content, generated WordPress permalinks, category links and menu links stay in English mode.
+* System dictionary support includes context-aware and plural WordPress strings plus matching headings, paragraphs and buttons in standard blocks.
 * English site name and tagline fields, plus a manual system dictionary for theme, menu and widget labels.
 * Background translation of newly approved comments for PRO sites; original comments remain unchanged.
 * hreflang and canonical support for translated categories and posts.
@@ -63,6 +67,13 @@ AI provider settings and API credentials are managed centrally in UA Project Man
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.3.0 =
+* Persist manual English/Ukrainian selection site-wide, including when automatic language detection is disabled.
+* Add a dedicated English front-page route and make English routes resilient when a post translation is not yet available.
+* Keep WordPress-generated internal links and links inside post content in the selected language.
+* Prevent duplicated /en/en/ URLs in switchers, canonical and hreflang output.
+* Extend dictionary translation to contextual/plural strings and standard content blocks.
 
 = 1.2.0 =
 * Fix language switching on category archives; keep the visitor on the same category URL.
