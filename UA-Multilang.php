@@ -56,6 +56,7 @@ final class UA_Multilang {
 		add_filter( 'login_url', array( $this, 'filter_login_url' ), 20, 3 );
 		add_filter( 'option_blogname', array( $this, 'filter_site_name' ), 20 );
 		add_filter( 'option_blogdescription', array( $this, 'filter_site_description' ), 20 );
+		add_filter( 'get_custom_logo', array( $this, 'filter_custom_logo' ), 20 );
 		add_filter( 'get_comment_text', array( $this, 'filter_comment_text' ), 20, 3 );
 		add_action( 'category_add_form_fields', array( $this, 'category_add_fields' ) );
 		add_action( 'category_edit_form_fields', array( $this, 'category_edit_fields' ) );
@@ -277,6 +278,15 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $name; }
 		$settings = get_option( self::OPT_KEY, array() );
 		return ! empty( $settings['site_name_en'] ) ? $settings['site_name_en'] : $name;
+	}
+
+	public function filter_custom_logo( $html ) {
+		if ( 'en' !== $this->request_language || is_admin() ) { return $html; }
+		$settings = get_option( self::OPT_KEY, array() );
+		$logo = ! empty( $settings['site_logo_en'] ) ? esc_url( $settings['site_logo_en'] ) : '';
+		if ( ! $logo ) { return $html; }
+		$alt = ! empty( $settings['site_name_en'] ) ? $settings['site_name_en'] : get_bloginfo( 'name' );
+		return '<a href="' . esc_url( home_url( '/' ) ) . '" class="custom-logo-link" rel="home"><img src="' . $logo . '" class="custom-logo" alt="' . esc_attr( $alt ) . '" decoding="async" /></a>';
 	}
 
 	public function filter_site_description( $description ) {
@@ -535,6 +545,7 @@ final class UA_Multilang {
 			'custom_css' => isset( $input['custom_css'] ) ? sanitize_textarea_field( $input['custom_css'] ) : '',
 			'site_name_en' => isset( $input['site_name_en'] ) ? sanitize_text_field( $input['site_name_en'] ) : '',
 			'site_description_en' => isset( $input['site_description_en'] ) ? sanitize_text_field( $input['site_description_en'] ) : '',
+			'site_logo_en' => isset( $input['site_logo_en'] ) ? esc_url_raw( $input['site_logo_en'] ) : '',
 			'system_dictionary' => isset( $input['system_dictionary'] ) ? sanitize_textarea_field( $input['system_dictionary'] ) : '',
 		);
 	}
@@ -637,6 +648,7 @@ final class UA_Multilang {
 					<tr><th scope="row"><label for="uaal-css"><?php echo esc_html( $t( 'Власний CSS', 'Custom CSS' ) ); ?></label></th><td><textarea id="uaal-css" class="large-text code" rows="5" name="<?php echo esc_attr( self::OPT_KEY ); ?>[custom_css]"><?php echo esc_textarea( $settings['custom_css'] ?? '' ); ?></textarea></td></tr>
 					<tr><th scope="row"><label for="uaal-site-name-en"><?php echo esc_html( $t( 'Назва сайту англійською', 'English site name' ) ); ?></label></th><td><input class="regular-text" id="uaal-site-name-en" name="<?php echo esc_attr( self::OPT_KEY ); ?>[site_name_en]" value="<?php echo esc_attr( $settings['site_name_en'] ?? '' ); ?>"></td></tr>
 					<tr><th scope="row"><label for="uaal-site-desc-en"><?php echo esc_html( $t( 'Опис сайту англійською', 'English site tagline' ) ); ?></label></th><td><input class="large-text" id="uaal-site-desc-en" name="<?php echo esc_attr( self::OPT_KEY ); ?>[site_description_en]" value="<?php echo esc_attr( $settings['site_description_en'] ?? '' ); ?>"></td></tr>
+					<tr><th scope="row"><label for="uaal-site-logo-en"><?php echo esc_html( $t( 'URL логотипа англійської версії', 'English logo URL' ) ); ?></label></th><td><input class="large-text" type="url" id="uaal-site-logo-en" name="<?php echo esc_attr( self::OPT_KEY ); ?>[site_logo_en]" value="<?php echo esc_attr( $settings['site_logo_en'] ?? '' ); ?>"><p class="description"><?php echo esc_html( $t( 'Необов’язково. Вставте URL окремого логотипа для англійської версії.', 'Optional. Enter the URL of a separate logo for the English version.' ) ); ?></p></td></tr>
 					<tr><th scope="row"><label for="uaal-dictionary"><?php echo esc_html( $t( 'Системні переклади, меню та віджети', 'System, menu and widget translations' ) ); ?></label></th><td><textarea class="large-text code" rows="8" id="uaal-dictionary" name="<?php echo esc_attr( self::OPT_KEY ); ?>[system_dictionary]"><?php echo esc_textarea( $settings['system_dictionary'] ?? '' ); ?></textarea><p class="description"><?php echo esc_html( $t( 'Один рядок: Український текст | English text. Наприклад: Останні новини | Latest news. Застосовується до назв меню та заголовків віджетів.', 'One line per mapping: Ukrainian text | English text. Example: Останні новини | Latest news. Applies to menu labels and widget titles.' ) ); ?></p></td></tr>
 				</table>
 				<?php submit_button( $t( 'Зберегти налаштування', 'Save settings' ) ); ?>
@@ -1258,6 +1270,12 @@ final class UA_Multilang {
 
 
 	public function translate_admin_strings( $translated, $original, $domain ) {
+		if ( ! is_admin() && 'en' === $this->request_language ) {
+			$map = $this->system_translation_map();
+			if ( isset( $map[ $original ] ) ) { return $map[ $original ]; }
+			if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
+			return $translated;
+		}
 		if ( ! is_admin() || 'ua-multilang' !== $domain || 0 !== strpos( strtolower( (string) get_locale() ), 'uk' ) ) { return $translated; }
 		$map = array(
 			'UA Multilang — English version' => 'UA Multilang — англійська версія',
