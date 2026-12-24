@@ -71,6 +71,11 @@ final class UA_Multilang {
 		add_action( 'ua_multilang_category_bulk_worker', array( $this, 'run_category_bulk_worker' ) );
 
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
+		add_filter( 'manage_posts_columns', array( $this, 'add_translation_status_column' ) );
+		add_filter( 'manage_pages_columns', array( $this, 'add_translation_status_column' ) );
+		add_action( 'manage_posts_custom_column', array( $this, 'render_translation_status_column' ), 10, 2 );
+		add_action( 'manage_pages_custom_column', array( $this, 'render_translation_status_column' ), 10, 2 );
+
 		add_action( 'save_post', array( $this, 'save_translation' ), 10, 2 );
 		add_action( 'admin_notices', array( $this, 'render_free_limit_notice' ) );
 		add_action( 'save_post', array( $this, 'schedule_auto_translation' ), 20, 3 );
@@ -453,6 +458,28 @@ final class UA_Multilang {
 		update_option( 'ua_multilang_category_bulk_queue', $state, false );
 		delete_transient( 'ua_multilang_category_bulk_lock' );
 		if ( 'running' === $state['status'] ) { wp_schedule_single_event( time() + 3, 'ua_multilang_category_bulk_worker' ); }
+	}
+
+	public function add_translation_status_column( $columns ) {
+		$columns['ua_multilang_translation'] = 'EN';
+		return $columns;
+	}
+
+	public function render_translation_status_column( $column, $post_id ) {
+		if ( 'ua_multilang_translation' !== $column ) { return; }
+		$post = get_post( $post_id );
+		if ( ! $post ) { echo '—'; return; }
+		$data = $this->translation_for( $post_id );
+		if ( empty( $data['title'] ) && empty( $data['content'] ) ) {
+			echo '<span style="color:#b32d2e" title="English translation missing">✕</span>';
+			return;
+		}
+		$hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
+		if ( 'needs_review' === ( $data['status'] ?? '' ) || ( ! empty( $data['source_hash'] ) && $data['source_hash'] !== $hash ) ) {
+			echo '<span style="color:#996800" title="Translation needs review">!</span>';
+			return;
+		}
+		echo '<span style="color:#16803c" title="English translation available">✓</span>';
 	}
 
 	public function add_meta_box() {
