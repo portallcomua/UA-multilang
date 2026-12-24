@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.2.0' );
+define( 'UA_MULTILANG_VERSION', '1.3.0' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -38,6 +38,7 @@ final class UA_Multilang {
 	}
 
 	private function __construct() {
+		add_action( 'init', array( $this, 'capture_cookie_language' ), 0 );
 		add_action( 'init', array( $this, 'register_rewrite' ) );
 		add_action( 'template_redirect', array( $this, 'render_language_sitemap' ) );
 		add_filter( 'robots_txt', array( $this, 'add_sitemap_to_robots' ), 10, 2 );
@@ -54,6 +55,13 @@ final class UA_Multilang {
 		add_filter( 'date_i18n', array( $this, 'filter_date_i18n' ), 20, 4 );
 		add_filter( 'nav_menu_item_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'nav_menu_link_attributes', array( $this, 'translate_menu_link' ), 20, 4 );
+		add_filter( 'post_link', array( $this, 'filter_post_permalink' ), 20, 3 );
+		add_filter( 'page_link', array( $this, 'filter_post_permalink' ), 20, 2 );
+		add_filter( 'post_type_link', array( $this, 'filter_post_permalink' ), 20, 4 );
+		add_filter( 'term_link', array( $this, 'filter_term_permalink' ), 20, 3 );
+		add_filter( 'gettext_with_context', array( $this, 'translate_gettext_with_context' ), 20, 4 );
+		add_filter( 'ngettext', array( $this, 'translate_ngettext' ), 20, 5 );
+		add_filter( 'render_block', array( $this, 'filter_rendered_block_text' ), 20, 2 );
 		add_filter( 'login_url', array( $this, 'filter_login_url' ), 20, 3 );
 		add_filter( 'option_blogname', array( $this, 'filter_site_name' ), 20 );
 		add_filter( 'option_blogdescription', array( $this, 'filter_site_description' ), 20 );
@@ -120,7 +128,16 @@ final class UA_Multilang {
 
 	public function register_rewrite() {
 		add_rewrite_rule( '^ua-multilang-sitemap\.xml$', 'index.php?ua_multilang_sitemap=1', 'top' );
+		add_rewrite_rule( '^en/?$', 'index.php?ua_multilang_lang=en&ua_multilang_path=__front__', 'top' );
 		add_rewrite_rule( '^(.+?)/en/?$', 'index.php?ua_multilang_lang=en&ua_multilang_path=$matches[1]', 'top' );
+	}
+
+	public function capture_cookie_language() {
+		if ( is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) || ( defined( 'DOING_CRON' ) && DOING_CRON ) ) { return; }
+		if ( isset( $_COOKIE['ua_multilang_lang'] ) ) {
+			$choice = sanitize_key( wp_unslash( $_COOKIE['ua_multilang_lang'] ) );
+			if ( in_array( $choice, array( 'uk', 'en' ), true ) ) { $this->request_language = $choice; }
+		}
 	}
 
 	public function query_vars( $vars ) {
@@ -136,6 +153,14 @@ final class UA_Multilang {
 		}
 
 		$path = trim( sanitize_text_field( wp_unslash( $vars['ua_multilang_path'] ) ), '/' );
+		if ( '__front__' === $path ) {
+			$this->request_language = 'en';
+			unset( $vars['ua_multilang_path'] );
+			$front_id = absint( get_option( 'page_on_front' ) );
+			if ( $front_id ) { $vars['page_id'] = $front_id; }
+			$vars['ua_multilang_lang'] = 'en';
+			return $vars;
+		}
 		$source_url = home_url( '/' . trailingslashit( $path ) );
 		$post_id = url_to_postid( $source_url );
 		$post = $post_id ? get_post( $post_id ) : get_page_by_path( $path, OBJECT, array( 'page', 'post' ) );
@@ -150,7 +175,7 @@ final class UA_Multilang {
 				$term_path = ! is_wp_error( $term_url ) ? trim( (string) wp_parse_url( $term_url, PHP_URL_PATH ), '/' ) : '';
 				$requested_path = trim( (string) wp_parse_url( home_url( '/' . $path . '/' ), PHP_URL_PATH ), '/' );
 				$term_data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
-				if ( $term_path === $requested_path && is_array( $term_data ) && ! empty( $term_data['name'] ) ) {
+				if ( $term_path === $requested_path ) {
 					$this->request_language = 'en';
 					unset( $vars['ua_multilang_path'] );
 					$vars['cat'] = (int) $term->term_id;
@@ -165,12 +190,8 @@ final class UA_Multilang {
 			return $vars;
 		}
 
-		$translations = get_post_meta( $post->ID, self::META_KEY, true );
-		if ( ! is_array( $translations ) || empty( $translations['en']['content'] ) ) {
-			// Never serve the Ukrainian source as English or create duplicate-language pages.
-			return array( 'error' => '404' );
-		}
-
+		// Keep language routes valid for every published page/post. Missing translations
+		// safely fall back to the source until the English translation is generated.
 		$this->request_language = 'en';
 		unset( $vars['ua_multilang_path'] );
 		if ( 'page' === $post->post_type ) {
@@ -862,6 +883,46 @@ final class UA_Multilang {
 		return 0;
 	}
 
+	public function filter_post_permalink( $url, $post ) {
+		if ( 'en' !== $this->request_language || is_admin() || ! $post instanceof WP_Post || 'publish' !== $post->post_status ) { return $url; }
+		if ( preg_match( '~/(?:en)/?$~', (string) $url ) ) { return $url; }
+		return trailingslashit( $url ) . 'en/';
+	}
+
+	public function filter_term_permalink( $url, $term, $taxonomy ) {
+		if ( 'en' !== $this->request_language || is_admin() || 'category' !== $taxonomy || ! $term instanceof WP_Term ) { return $url; }
+		if ( preg_match( '~/(?:en)/?$~', (string) $url ) ) { return $url; }
+		return trailingslashit( $url ) . 'en/';
+	}
+
+	public function translate_gettext_with_context( $translated, $text, $context, $domain ) {
+		if ( 'en' !== $this->request_language || is_admin() ) { return $translated; }
+		$map = $this->system_translation_map();
+		if ( isset( $map[ $text ] ) ) { return $map[ $text ]; }
+		if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
+		return $translated;
+	}
+
+	public function translate_ngettext( $translation, $single, $plural, $number, $domain ) {
+		if ( 'en' !== $this->request_language || is_admin() ) { return $translation; }
+		$map = $this->system_translation_map();
+		$key = 1 === (int) $number ? $single : $plural;
+		if ( isset( $map[ $key ] ) ) { return $map[ $key ]; }
+		if ( isset( $map[ $translation ] ) ) { return $map[ $translation ]; }
+		return $translation;
+	}
+
+	public function filter_rendered_block_text( $content, $block ) {
+		if ( 'en' !== $this->request_language || is_admin() || ! is_array( $block ) ) { return $content; }
+		$map = $this->system_translation_map();
+		if ( ! $map ) { return $content; }
+		$name = isset( $block['blockName'] ) ? $block['blockName'] : '';
+		if ( in_array( $name, array( 'core/heading', 'core/paragraph', 'core/button', 'core/quote', 'core/pullquote', 'core/list' ), true ) ) {
+			foreach ( $map as $source => $target ) { $content = str_replace( $source, $target, $content ); }
+		}
+		return $content;
+	}
+
 	public function switcher_shortcode() {
 		$uk_url = home_url( '/' );
 		$en_url = '';
@@ -870,9 +931,7 @@ final class UA_Multilang {
 			if ( $term instanceof WP_Term && 'category' === $term->taxonomy ) {
 				$uk_url = get_term_link( $term );
 				$data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
-				if ( ! is_wp_error( $uk_url ) && is_array( $data ) && ! empty( $data['name'] ) ) {
-					$en_url = trailingslashit( $uk_url ) . 'en/';
-				}
+				if ( ! is_wp_error( $uk_url ) ) { $en_url = trailingslashit( $uk_url ) . 'en/'; }
 			}
 		} else {
 			$post_id = get_queried_object_id();
@@ -880,7 +939,9 @@ final class UA_Multilang {
 			$post = $post_id ? get_post( $post_id ) : null;
 			$data = $post_id ? $this->translation_for( $post_id ) : array();
 			$uk_url = $post ? get_permalink( $post_id ) : home_url( '/' );
-			if ( ! empty( $data['title'] ) || ! empty( $data['content'] ) ) { $en_url = trailingslashit( $uk_url ) . 'en/'; }
+			if ( $post && 'publish' === $post->post_status ) {
+				$en_url = is_front_page() ? home_url( '/en/' ) : trailingslashit( $uk_url ) . 'en/';
+			}
 		}
 		$settings = get_option( self::OPT_KEY, array() );
 		$style = $settings['switcher_style'] ?? 'flag_label';
@@ -1082,15 +1143,15 @@ final class UA_Multilang {
 
 
 	public function auto_detect_language_script() {
-		if ( is_admin() || ! is_singular( array( 'post', 'page' ) ) ) { return; }
+		if ( is_admin() ) { return; }
 		$settings = get_option( self::OPT_KEY, array() );
 		$mode = isset( $settings['language_mode'] ) ? $settings['language_mode'] : ( ( ! isset( $settings['auto_detect'] ) || ! empty( $settings['auto_detect'] ) ) ? 'browser' : 'off' );
 		if ( 'off' === $mode ) { return; }
 		$post_id = get_queried_object_id();
-		$data = $this->translation_for( $post_id );
-		if ( empty( $data['content'] ) && empty( $data['title'] ) ) { return; }
-		$uk_url = get_permalink( $post_id );
-		$en_url = trailingslashit( $uk_url ) . 'en/';
+		if ( is_front_page() ) { $uk_url = home_url( '/' ); $en_url = home_url( '/en/' ); }
+		elseif ( is_category() ) { $term_url = get_term_link( get_queried_object() ); $uk_url = ! is_wp_error( $term_url ) ? $term_url : home_url( '/' ); $en_url = trailingslashit( $uk_url ) . 'en/'; }
+		elseif ( is_singular() && $post_id ) { $uk_url = get_permalink( $post_id ); $en_url = trailingslashit( $uk_url ) . 'en/'; }
+		else { $uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/'; $uk_url = home_url( $uri ); $en_url = $uk_url; }
 		$current = 'en' === $this->request_language ? 'en' : 'uk';
 		?>
 		<script id="ua-multilang-language-detection">
