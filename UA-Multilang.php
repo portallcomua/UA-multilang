@@ -1006,7 +1006,7 @@ final class UA_Multilang {
 
 	public function filter_post_permalink( $url, $post ) {
 		if ( is_numeric( $post ) ) { $post = get_post( absint( $post ) ); }
-		if ( 'en' !== $this->request_language || is_admin() || ! $post instanceof WP_Post || 'publish' !== $post->post_status ) { return $url; }
+		if ( 'en' !== $this->request_language || is_admin() || ! $post instanceof WP_Post || ! in_array( $post->post_type, array( 'post', 'page' ), true ) || 'publish' !== $post->post_status ) { return $url; }
 		if ( preg_match( '~/(?:en)/?$~', (string) $url ) ) { return $url; }
 		return trailingslashit( $url ) . 'en/';
 	}
