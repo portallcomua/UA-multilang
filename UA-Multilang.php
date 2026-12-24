@@ -53,6 +53,7 @@ final class UA_Multilang {
 		add_filter( 'get_the_archive_description', array( $this, 'filter_archive_description' ), 20 );
 		add_filter( 'widget_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'date_i18n', array( $this, 'filter_date_i18n' ), 20, 4 );
+		add_filter( 'wp_date', array( $this, 'filter_date_i18n' ), 20, 4 );
 		add_filter( 'nav_menu_item_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'nav_menu_link_attributes', array( $this, 'translate_menu_link' ), 20, 4 );
 		add_filter( 'post_link', array( $this, 'filter_post_permalink' ), 20, 3 );
@@ -132,6 +133,10 @@ final class UA_Multilang {
 		add_rewrite_rule( '^ua-multilang-sitemap\.xml$', 'index.php?ua_multilang_sitemap=1', 'top' );
 		add_rewrite_rule( '^en/?$', 'index.php?ua_multilang_lang=en&ua_multilang_path=__front__', 'top' );
 		add_rewrite_rule( '^(.+?)/en/?$', 'index.php?ua_multilang_lang=en&ua_multilang_path=$matches[1]', 'top' );
+		if ( get_option( 'ua_multilang_rewrite_version' ) !== UA_MULTILANG_VERSION ) {
+			update_option( 'ua_multilang_rewrite_version', UA_MULTILANG_VERSION, false );
+			flush_rewrite_rules( false );
+		}
 	}
 
 	public function capture_cookie_language() {
