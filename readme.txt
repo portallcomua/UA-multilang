@@ -26,6 +26,8 @@ Features:
 * Manual language choice is stored in a site-wide cookie and remains active while visitors navigate to other pages.
 * English routes are supported for the front page, posts, pages and categories; missing translations do not break navigation with a 404.
 * Internal links in translated post content, generated WordPress permalinks, category links and menu links stay in English mode.
+* PRO sites automatically discover and translate Ukrainian menu labels, classic widget headings, supported WordPress theme/plugin strings, standard content blocks, site name/tagline and visited post/page content in a sequential background queue; translations are cached.
+* Category names and descriptions are generated together in the background; manually entered category fields are preserved.
 * System dictionary support includes context-aware and plural WordPress strings plus matching headings, paragraphs and buttons in standard blocks.
 * English site name and tagline fields, plus a manual system dictionary for theme, menu and widget labels.
 * Background translation of newly approved comments for PRO sites; original comments remain unchanged.
@@ -74,6 +76,8 @@ No. Checkout and license status are handled by UA Project Manager PayBox.
 * Keep WordPress-generated internal links and links inside post content in the selected language.
 * Prevent duplicated /en/en/ URLs in switchers, canonical and hreflang output.
 * Extend dictionary translation to contextual/plural strings and standard content blocks.
+* Add background on-demand translation for visited posts/pages and discoverable site-interface strings on PRO sites.
+* Translate category names and descriptions independently while preserving manual values.
 
 = 1.2.0 =
 * Fix language switching on category archives; keep the visitor on the same category URL.
