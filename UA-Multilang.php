@@ -174,7 +174,6 @@ final class UA_Multilang {
 				$term_path = ! is_wp_error( $term_url ) ? trim( (string) wp_parse_url( $term_url, PHP_URL_PATH ), '/' ) : '';
 				$term_path = preg_replace( '~/en/?$~', '', $term_path );
 				$requested_path = trim( (string) wp_parse_url( home_url( '/' . $path . '/' ), PHP_URL_PATH ), '/' );
-				$term_data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
 				if ( $term_path === $requested_path ) {
 					$this->request_language = 'en';
 					unset( $vars['ua_multilang_path'] );
@@ -790,7 +789,6 @@ removed settings sanitization		);
 			if ( $term instanceof WP_Term && 'category' === $term->taxonomy ) {
 				$uk_url = get_term_link( $term );
 				$uk_url = preg_replace( '~/en/?$~', '/', $uk_url );
-				$data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
 				if ( ! is_wp_error( $uk_url ) ) { $en_url = trailingslashit( $uk_url ) . 'en/'; }
 			}
 		} else {
@@ -856,38 +854,11 @@ removed settings sanitization		);
 			echo '<xhtml:link rel="alternate" hreflang="en" href="' . esc_url( $en ) . '" />';
 			echo "</url>\n";
 		}
-		$terms = get_terms( array( 'taxonomy' => 'category', 'hide_empty' => true ) );
-		if ( ! is_wp_error( $terms ) ) {
-			foreach ( $terms as $term ) {
-				$translation = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
-				if ( ! is_array( $translation ) || empty( $translation['name'] ) ) { continue; }
-				$uk = get_term_link( $term );
-				if ( is_wp_error( $uk ) ) { continue; }
-				$en = trailingslashit( $uk ) . 'en/';
-				echo "<url><loc>" . esc_xml( $en ) . "</loc>";
-				echo '<xhtml:link rel="alternate" hreflang="uk" href="' . esc_url( $uk ) . '" />';
-				echo '<xhtml:link rel="alternate" hreflang="en" href="' . esc_url( $en ) . '" />';
-				echo "</url>\n";
-			}
-		}
 		echo "</urlset>";
 		exit;
 	}
 
 	public function print_hreflang() {
-		if ( is_category() ) {
-			$term = get_queried_object();
-			$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
-			if ( ! is_array( $data ) || empty( $data['name'] ) ) { return; }
-			$uk = get_term_link( $term );
-			if ( is_wp_error( $uk ) ) { return; }
-			$uk = preg_replace( '~/en/?$~', '/', $uk );
-			$en = trailingslashit( $uk ) . 'en/';
-			echo "\n<link rel=\"alternate\" hreflang=\"uk\" href=\"" . esc_url( $uk ) . "\" />\n";
-			echo "<link rel=\"alternate\" hreflang=\"en\" href=\"" . esc_url( $en ) . "\" />\n";
-			echo "<link rel=\"alternate\" hreflang=\"x-default\" href=\"" . esc_url( $uk ) . "\" />\n";
-			return;
-		}
 		if ( ! is_singular( array( 'post', 'page' ) ) ) { return; }
 		$post_id = get_queried_object_id();
 		$data = $this->translation_for( $post_id );
@@ -916,11 +887,6 @@ removed settings sanitization		);
 
 	public function filter_seo_title( $title ) {
 		if ( 'en' !== $this->request_language ) { return $title; }
-		if ( is_category() ) {
-			$term = get_queried_object();
-			$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
-			return is_array( $data ) && ! empty( $data['name'] ) ? $data['name'] : $title;
-		}
 		if ( ! is_singular( array( 'post', 'page' ) ) ) { return $title; }
 		$data = $this->translation_for( get_queried_object_id() );
 		return ! empty( $data['title'] ) ? $data['title'] : $title;
@@ -928,11 +894,6 @@ removed settings sanitization		);
 
 	public function filter_seo_description( $description ) {
 		if ( 'en' !== $this->request_language ) { return $description; }
-		if ( is_category() ) {
-			$term = get_queried_object();
-			$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
-			return is_array( $data ) && ! empty( $data['description'] ) ? wp_strip_all_tags( $data['description'] ) : $description;
-		}
 		if ( ! is_singular( array( 'post', 'page' ) ) ) { return $description; }
 		$data = $this->translation_for( get_queried_object_id() );
 		return ! empty( $data['excerpt'] ) ? $data['excerpt'] : $description;
@@ -1201,7 +1162,12 @@ removed settings sanitization		);
 		if ( ! $this->is_pro() ) {
 			wp_send_json_error( array( 'message' => 'Visual interface translation requires PRO.' ), 403 );
 		}
-		$raw = isset( $_POST['texts'] ) ? wp_unslash( $_POST['texts'] ) : '';
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$rate_key = 'ua_ml_visual_rate_' . md5( $ip ? $ip : $this->current_domain() );
+		$rate = (int) get_transient( $rate_key );
+		if ( $rate >= 80 ) { wp_send_json_error( array( 'message' => 'Visual translation rate limit reached. Please try again later.' ), 429 ); }
+		set_transient( $rate_key, $rate + 1, 10 * MINUTE_IN_SECONDS );
+		$raw = isset( $_POST['texts'] ) && is_string( $_POST['texts'] ) ? wp_unslash( $_POST['texts'] ) : '';
 		$texts = json_decode( $raw, true );
 		if ( ! is_array( $texts ) || ! $texts || count( $texts ) > 30 ) {
 			wp_send_json_error( array( 'message' => 'Invalid translation batch.' ), 400 );
