@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.0.6
+ * Version: 1.1.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.0.6' );
+define( 'UA_MULTILANG_VERSION', '1.1.0' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -72,6 +72,9 @@ final class UA_Multilang {
 		add_action( 'wp_footer', array( $this, 'auto_detect_language_script' ), 99 );
 		add_shortcode( 'ua_multilang_switcher', array( $this, 'switcher_shortcode' ) );
 		add_action( 'wp_ajax_ua_multilang_generate', array( $this, 'ajax_generate_translation' ) );
+		add_action( 'wp_ajax_ua_multilang_bulk_start', array( $this, 'ajax_bulk_start' ) );
+		add_action( 'wp_ajax_ua_multilang_bulk_status', array( $this, 'ajax_bulk_status' ) );
+		add_action( 'ua_multilang_bulk_worker', array( $this, 'run_bulk_worker' ) );
 		add_action( 'admin_footer', array( $this, 'admin_footer_ad' ), 99 );
 		add_filter( 'ua_multilang_is_pro', array( $this, 'is_pro' ), 10, 1 );
 		add_filter( 'plugin_action_links_' . plugin_basename( UA_MULTILANG_FILE ), array( $this, 'plugin_action_links' ) );
@@ -280,7 +283,8 @@ final class UA_Multilang {
 		return array(
 			'switcher_style' => isset( $input['switcher_style'] ) && in_array( $input['switcher_style'], array( 'flags', 'dropdown', 'codes', 'flag_label' ), true ) ? $input['switcher_style'] : 'flag_label',
 			'switcher_position' => isset( $input['switcher_position'] ) && in_array( $input['switcher_position'], array( 'shortcode', 'menu', 'header', 'widget' ), true ) ? $input['switcher_position'] : 'shortcode',
-			'auto_detect' => isset( $input['auto_detect'] ) ? 1 : 0,
+			'language_mode' => isset( $input['language_mode'] ) && in_array( $input['language_mode'], array( 'off', 'browser', 'browser_region', 'uk', 'en' ), true ) ? $input['language_mode'] : 'browser',
+			'auto_detect' => ( ! isset( $input['language_mode'] ) || 'off' !== $input['language_mode'] ) ? 1 : 0,
 			'auto_translate' => isset( $input['auto_translate'] ) ? 1 : 0,
 			'custom_css' => isset( $input['custom_css'] ) ? sanitize_textarea_field( $input['custom_css'] ) : '',
 		);
@@ -379,12 +383,18 @@ final class UA_Multilang {
 							<option value="widget" <?php selected( $settings['switcher_position'] ?? '', 'widget' ); ?>><?php echo esc_html( $t( 'Область віджетів', 'Widget area' ) ); ?></option>
 						</select>
 					</td></tr>
-					<tr><th scope="row"><?php echo esc_html( $t( 'Автовизначення мови', 'Automatic language selection' ) ); ?></th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPT_KEY ); ?>[auto_detect]" value="1" <?php checked( ! isset( $settings['auto_detect'] ) || ! empty( $settings['auto_detect'] ) ); ?>> <?php echo esc_html( $t( 'Запропонувати мову браузера під час першого відвідування. Ручний вибір зберігається на 30 днів.', 'Suggest the visitor’s browser language on the first visit. A manual choice is remembered for 30 days.' ) ); ?></label></td></tr>
+					<tr><th scope="row"><label for="uaal-language-mode"><?php echo esc_html( $t( 'Автоматичний вибір мови', 'Automatic language selection' ) ); ?></label></th><td><select id="uaal-language-mode" name="<?php echo esc_attr( self::OPT_KEY ); ?>[language_mode]"><option value="browser" <?php selected( $settings['language_mode'] ?? 'browser', 'browser' ); ?>><?php echo esc_html( $t( 'За мовою браузера / пристрою', 'Browser / device language' ) ); ?></option><option value="browser_region" <?php selected( $settings['language_mode'] ?? '', 'browser_region' ); ?>><?php echo esc_html( $t( 'Мова браузера + регіональний часовий пояс', 'Browser language + regional time zone' ) ); ?></option><option value="uk" <?php selected( $settings['language_mode'] ?? '', 'uk' ); ?>><?php echo esc_html( $t( 'Завжди українська (якщо є переклад)', 'Always Ukrainian (when translation exists)' ) ); ?></option><option value="en" <?php selected( $settings['language_mode'] ?? '', 'en' ); ?>><?php echo esc_html( $t( 'Завжди англійська (якщо є переклад)', 'Always English (when translation exists)' ) ); ?></option><option value="off" <?php selected( $settings['language_mode'] ?? '', 'off' ); ?>><?php echo esc_html( $t( 'Вимкнено', 'Disabled' ) ); ?></option></select><p class="description"><?php echo esc_html( $t( 'Ручний вибір у перемикачі має пріоритет і зберігається 30 днів. Регіон визначається приблизно за часовим поясом, без запиту GPS-доступу.', 'A manual switcher choice takes priority and is remembered for 30 days. Region is estimated from the time zone; no GPS permission is requested.' ) ); ?></p></td></tr>
 					<tr><th scope="row"><?php echo esc_html( $t( 'Автоматичний переклад', 'Automatic translation' ) ); ?></th><td><label><input type="checkbox" name="<?php echo esc_attr( self::OPT_KEY ); ?>[auto_translate]" value="1" <?php checked( ! empty( $settings['auto_translate'] ) ); ?>> <?php echo esc_html( $t( 'Автоматично створювати або оновлювати англійську версію після збереження запису (PRO).', 'Automatically create or refresh the English version after saving a post (PRO).' ) ); ?></label></td></tr>
 					<tr><th scope="row"><label for="uaal-css"><?php echo esc_html( $t( 'Власний CSS', 'Custom CSS' ) ); ?></label></th><td><textarea id="uaal-css" class="large-text code" rows="5" name="<?php echo esc_attr( self::OPT_KEY ); ?>[custom_css]"><?php echo esc_textarea( $settings['custom_css'] ?? '' ); ?></textarea></td></tr>
 				</table>
 				<?php submit_button( $t( 'Зберегти налаштування', 'Save settings' ) ); ?>
 			</form>
+			<hr>
+			<h2><?php echo esc_html( $t( 'Масовий переклад', 'Bulk translation' ) ); ?></h2>
+			<p><?php echo esc_html( $t( 'Запустіть переклад усіх опублікованих матеріалів відповідного типу. Уже готові актуальні та вручну відредаговані переклади не перезаписуються.', 'Translate all published content of the selected type. Current translations and manually edited translations are never overwritten.' ) ); ?></p>
+			<p><button type="button" class="button button-primary ua-multilang-bulk-start" data-type="post"><?php echo esc_html( $t( 'Перекласти всі записи', 'Translate all posts' ) ); ?></button> <button type="button" class="button button-primary ua-multilang-bulk-start" data-type="page"><?php echo esc_html( $t( 'Перекласти всі сторінки', 'Translate all pages' ) ); ?></button></p>
+			<div id="ua-multilang-bulk-status" class="notice notice-info inline" style="display:none;padding:10px 14px;max-width:760px"><p class="ua-multilang-bulk-message"></p><div style="height:10px;background:#dcdcde;border-radius:8px;overflow:hidden"><div class="ua-multilang-bulk-bar" style="height:10px;width:0;background:#2271b1"></div></div><p class="ua-multilang-bulk-details"></p><ul class="ua-multilang-bulk-errors"></ul></div>
+			<script>(function(){var box=document.getElementById('ua-multilang-bulk-status');if(!box||box.dataset.bound){return;}box.dataset.bound='1';var msg=box.querySelector('.ua-multilang-bulk-message'),details=box.querySelector('.ua-multilang-bulk-details'),bar=box.querySelector('.ua-multilang-bulk-bar'),errors=box.querySelector('.ua-multilang-bulk-errors'),nonce=<?php echo wp_json_encode( wp_create_nonce( 'ua_multilang_bulk' ) ); ?>;function call(action,data){var p=new URLSearchParams(Object.assign({action:action,nonce:nonce},data||{}));return fetch(ajaxurl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p.toString()}).then(function(r){return r.json();}).then(function(r){if(!r.success){throw new Error(r.data&&r.data.message?r.data.message:'Request failed');}return r.data;});}function poll(){call('ua_multilang_bulk_status').then(function(d){box.style.display='block';msg.textContent=d.message;var pct=d.total?Math.round((d.processed/d.total)*100):100;bar.style.width=pct+'%';details.textContent=d.processed+' / '+d.total+' · '+<?php echo wp_json_encode( $t( 'пропущено', 'skipped' ) ); ?>+': '+d.skipped+' · '+<?php echo wp_json_encode( $t( 'помилок', 'errors' ) ); ?>+': '+d.failed;errors.innerHTML='';(d.errors||[]).slice(-5).forEach(function(e){var li=document.createElement('li');li.textContent=e;errors.appendChild(li);});if(d.status==='running'){window.setTimeout(poll,3000);}}).catch(function(e){msg.textContent=e.message;});}document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(btn){btn.addEventListener('click',function(){var type=btn.dataset.type,label=type==='post'?<?php echo wp_json_encode( $t( 'усі опубліковані записи', 'all published posts' ) ); ?>:<?php echo wp_json_encode( $t( 'усі опубліковані сторінки', 'all published pages' ) ); ?>;if(!window.confirm(<?php echo wp_json_encode( $t( 'Запустити фоновий переклад: ', 'Start background translation for ' ) ); ?>+label+'?')){return;}document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(b){b.disabled=true;});box.style.display='block';msg.textContent=<?php echo wp_json_encode( $t( 'Запускаємо чергу…', 'Starting queue…' ) ); ?>;call('ua_multilang_bulk_start',{type:type}).then(function(d){msg.textContent=d.message;poll();}).catch(function(e){msg.textContent=e.message;document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(b){b.disabled=false;});});});});poll();})();</script>
 			<hr><p><strong><?php echo esc_html( $t( 'Шорткод перемикача:', 'Switcher shortcode:' ) ); ?></strong> <code>[ua_multilang_switcher]</code></p>
 		</div>
 		<?php
@@ -726,7 +736,8 @@ final class UA_Multilang {
 	public function auto_detect_language_script() {
 		if ( is_admin() || ! is_singular( array( 'post', 'page' ) ) ) { return; }
 		$settings = get_option( self::OPT_KEY, array() );
-		if ( isset( $settings['auto_detect'] ) && empty( $settings['auto_detect'] ) ) { return; }
+		$mode = isset( $settings['language_mode'] ) ? $settings['language_mode'] : ( ( ! isset( $settings['auto_detect'] ) || ! empty( $settings['auto_detect'] ) ) ? 'browser' : 'off' );
+		if ( 'off' === $mode ) { return; }
 		$post_id = get_queried_object_id();
 		$data = $this->translation_for( $post_id );
 		if ( empty( $data['content'] ) && empty( $data['title'] ) ) { return; }
@@ -737,33 +748,23 @@ final class UA_Multilang {
 		<script id="ua-multilang-language-detection">
 		(function(){
 			var cookieName='ua_multilang_lang';
-			function readCookie(){
-				var match=document.cookie.match(new RegExp('(?:^|; )'+cookieName+'=([^;]*)'));
-				return match ? decodeURIComponent(match[1]) : '';
-			}
-			function saveChoice(lang){
-				document.cookie=cookieName+'='+encodeURIComponent(lang)+'; path=/; max-age=2592000; SameSite=Lax';
-			}
-			document.addEventListener('click',function(event){
-				var link=event.target.closest ? event.target.closest('.ua-multilang-switcher a[hreflang]') : null;
-				if(link){saveChoice(link.getAttribute('hreflang'));}
-			});
-			var select=document.querySelector('.ua-multilang-switcher-label select');
-			if(select){select.addEventListener('change',function(){saveChoice(this.value.indexOf('/en/')!==-1?'en':'uk');});}
-			var saved=readCookie();
-			if(saved==='uk'||saved==='en'){return;}
-			if(/bot|crawler|spider|slurp/i.test(navigator.userAgent)){return;}
+			function readCookie(){var m=document.cookie.match(new RegExp('(?:^|; )'+cookieName+'=([^;]*)'));return m?decodeURIComponent(m[1]):'';}
+			function saveChoice(lang){document.cookie=cookieName+'='+encodeURIComponent(lang)+'; path=/; max-age=2592000; SameSite=Lax';}
+			document.addEventListener('click',function(event){var link=event.target.closest?event.target.closest('.ua-multilang-switcher a[hreflang]'):null;if(link){saveChoice(link.getAttribute('hreflang'));}});
+			var select=document.querySelector('.ua-multilang-switcher-label select');if(select){select.addEventListener('change',function(){saveChoice(this.value.indexOf('/en/')!==-1?'en':'uk');});}
+			var saved=readCookie();if(saved==='uk'||saved==='en'){return;}
+			if(/bot|crawler|spider|slurp|googlebot|bingbot/i.test(navigator.userAgent)){return;}
+			var mode=<?php echo wp_json_encode( $mode ); ?>;
 			var browser=(navigator.languages&&navigator.languages.length?navigator.languages[0]:navigator.language||'uk').toLowerCase();
-			var preferred=browser.indexOf('en')===0?'en':'uk';
+			var preferred=mode==='uk'?'uk':(mode==='en'?'en':(browser.indexOf('en')===0?'en':(browser.indexOf('uk')===0?'uk':'uk')));
+			if(mode==='browser_region'&&browser.indexOf('en')!==0&&browser.indexOf('uk')!==0){var zone='';try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'';}catch(e){}preferred=zone==='Europe/Kyiv'?'uk':'en';}
 			var current=<?php echo wp_json_encode( $current ); ?>;
 			var target=preferred==='en'?<?php echo wp_json_encode( $en_url ); ?>:<?php echo wp_json_encode( $uk_url ); ?>;
-			saveChoice(preferred);
-			if(preferred!==current){window.location.replace(target);}
+			saveChoice(preferred);if(preferred!==current){window.location.replace(target);}
 		})();
 		</script>
 		<?php
 	}
-
 	public function print_custom_css() {
 		$settings = get_option( self::OPT_KEY, array() );
 		if ( ! empty( $settings['custom_css'] ) ) {
@@ -841,6 +842,81 @@ final class UA_Multilang {
 		$translated['updated'] = current_time( 'mysql' );
 		update_post_meta( $post->ID, self::META_KEY, array( 'en' => $translated, 'schema' => 1 ) );
 		delete_post_meta( $post->ID, '_ua_multilang_auto_error' );
+	}
+
+	public function ajax_bulk_start() {
+		check_ajax_referer( 'ua_multilang_bulk', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) { wp_send_json_error( array( 'message' => 'Недостатньо прав.' ), 403 ); }
+		if ( ! $this->is_pro() ) { wp_send_json_error( array( 'message' => 'Масовий переклад доступний у PRO. Перевірте активацію домену через PayBox.' ), 403 ); }
+		$type = isset( $_POST['type'] ) ? sanitize_key( wp_unslash( $_POST['type'] ) ) : '';
+		if ( ! in_array( $type, array( 'post', 'page' ), true ) ) { wp_send_json_error( array( 'message' => 'Невідомий тип матеріалів.' ), 400 ); }
+		$active = get_option( 'ua_multilang_bulk_queue', array() );
+		if ( is_array( $active ) && isset( $active['status'] ) && 'running' === $active['status'] ) { wp_send_json_error( array( 'message' => 'Інша черга перекладу вже виконується.' ), 409 ); }
+		$posts = get_posts( array( 'post_type' => $type, 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids', 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'suppress_filters' => true ) );
+		$queue = array(); $skipped = 0;
+		foreach ( $posts as $id ) {
+			$translation = $this->translation_for( $id );
+			$source = get_post( $id );
+			if ( ! $source ) { $skipped++; continue; }
+			$hash = hash( 'sha256', $source->post_title . "\n" . $source->post_excerpt . "\n" . $source->post_content );
+			if ( ! empty( $translation['status'] ) && in_array( $translation['status'], array( 'manual', 'needs_review' ), true ) ) { $skipped++; continue; }
+			if ( ! empty( $translation['content'] ) && ! empty( $translation['source_hash'] ) && hash_equals( $translation['source_hash'], $hash ) ) { $skipped++; continue; }
+			$queue[] = (int) $id;
+		}
+		$state = array( 'status' => $queue ? 'running' : 'completed', 'type' => $type, 'ids' => $queue, 'total' => count( $queue ), 'processed' => 0, 'failed' => 0, 'skipped' => $skipped, 'current' => 0, 'errors' => array(), 'started' => current_time( 'mysql' ) );
+		update_option( 'ua_multilang_bulk_queue', $state, false );
+		if ( $queue ) { wp_schedule_single_event( time() + 2, 'ua_multilang_bulk_worker' ); }
+		wp_send_json_success( array( 'message' => $queue ? 'Чергу створено. До перекладу: ' . count( $queue ) . '. Сторінка може бути закрита — черга зберігається на сайті.' : 'Усі матеріали вже перекладені або мають ручний переклад.', 'total' => count( $queue ) ) );
+	}
+
+	public function ajax_bulk_status() {
+		check_ajax_referer( 'ua_multilang_bulk', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) ) { wp_send_json_error( array( 'message' => 'Недостатньо прав.' ), 403 ); }
+		$state = get_option( 'ua_multilang_bulk_queue', array() );
+		if ( ! is_array( $state ) || empty( $state ) ) { $state = array( 'status' => 'idle', 'total' => 0, 'processed' => 0, 'failed' => 0, 'skipped' => 0, 'errors' => array() ); }
+		$state['message'] = 'running' === ( $state['status'] ?? '' ) ? 'Масовий переклад виконується у фоновому режимі.' : ( 'completed' === ( $state['status'] ?? '' ) ? 'Масовий переклад завершено.' : 'Черга ще не запускалася.' );
+		wp_send_json_success( $state );
+	}
+
+	public function run_bulk_worker() {
+		if ( get_transient( 'ua_multilang_bulk_worker_lock' ) ) { return; }
+		set_transient( 'ua_multilang_bulk_worker_lock', 1, 3 * MINUTE_IN_SECONDS );
+		$state = get_option( 'ua_multilang_bulk_queue', array() );
+		if ( ! is_array( $state ) || 'running' !== ( $state['status'] ?? '' ) || empty( $state['ids'] ) ) {
+			delete_transient( 'ua_multilang_bulk_worker_lock' );
+			return;
+		}
+		$id = (int) array_shift( $state['ids'] );
+		$state['current'] = $id;
+		update_option( 'ua_multilang_bulk_queue', $state, false );
+		$post = get_post( $id );
+		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) {
+			$state['failed']++;
+			$state['errors'][] = 'Матеріал #' . $id . ': не знайдено або він більше не опублікований.';
+		} else {
+			$existing = $this->translation_for( $id );
+			if ( ! empty( $existing['status'] ) && in_array( $existing['status'], array( 'manual', 'needs_review' ), true ) ) {
+				$state['skipped']++;
+			} else {
+				$translated = $this->request_translation( $post );
+				if ( is_wp_error( $translated ) ) {
+					$state['failed']++;
+					$state['errors'][] = '#' . $id . ' ' . wp_strip_all_tags( $translated->get_error_message() );
+				} else {
+					$translated['status'] = 'auto';
+					$translated['source_hash'] = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
+					$translated['updated'] = current_time( 'mysql' );
+					update_post_meta( $id, self::META_KEY, array( 'en' => $translated, 'schema' => 1 ) );
+					delete_post_meta( $id, '_ua_multilang_auto_error' );
+				}
+			}
+		}
+		$state['processed']++;
+		$state['current'] = 0;
+		if ( empty( $state['ids'] ) ) { $state['status'] = 'completed'; $state['finished'] = current_time( 'mysql' ); }
+		update_option( 'ua_multilang_bulk_queue', $state, false );
+		delete_transient( 'ua_multilang_bulk_worker_lock' );
+		if ( 'running' === $state['status'] ) { wp_schedule_single_event( time() + 3, 'ua_multilang_bulk_worker' ); }
 	}
 
 	private function request_translation( $post ) {
