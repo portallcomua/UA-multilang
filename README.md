@@ -23,7 +23,11 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 - Language switcher: flags, dropdown, UK/EN, or flag + label.
 - Placement: shortcode, navigation menu, header, or widget; custom CSS.
 - First-visit browser-language detection and remembered manual selection.
-- hreflang, English canonical URLs, Yoast and Rank Math SEO filters, and dedicated English sitemap.
+- hreflang and canonical support for posts, pages and translated category archives.
+- Category archive language switching that preserves the current category URL; category name and description translations are stored as term metadata.
+- English site name and tagline fields plus a manual Ukrainian-to-English dictionary for menu labels, widget headings and theme/system strings.
+- Newly approved comments are translated in the background for PRO sites; original comments remain unchanged.
+- Yoast and Rank Math SEO filters, and dedicated English sitemap for translated posts and pages.
 - UAServer promotion only in the WordPress admin footer, with a setting to disable it.
 - GitHub Releases updater for the PRO build.
 - Separate Free and PRO archives built from this single source.
@@ -39,7 +43,7 @@ No PayBox API secret is embedded in the plugin.
 
 ## Build and release
 
-Current plugin version: **1.0.1**.
+Current plugin version: **1.2.0**.
 
 Run `php build/package.php` to create:
 
@@ -54,3 +58,10 @@ GitHub Actions creates both release archives when a `v*` tag is pushed. A separa
 ## Requirements
 
 WordPress 6.2+, PHP 7.4+. The plugin checks capabilities and nonces for editor actions, sanitizes saved content and escapes output. The OpenAI key is never printed into public page source.
+
+
+## Category and system translations (1.2.0)
+
+Edit a WordPress category and fill its **English category name** and optional **English category description**. If the English name is left empty and the site has an active PRO license, saving the category schedules an AI translation. The English archive uses the original category permalink with `/en/` appended.
+
+In Settings → UA Multilang, set the English site name and tagline. The system dictionary accepts one mapping per line in the form `Ukrainian text | English text`; it is used for menu labels, classic widget titles and matching theme/system strings. Newly approved comments are translated asynchronously on PRO sites and cached as comment metadata.
