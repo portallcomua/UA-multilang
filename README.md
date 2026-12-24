@@ -22,7 +22,10 @@ AI-powered Ukrainian and English language versions for WordPress without duplica
 - Optional automatic translation after saving.
 - Language switcher: flags, dropdown, UK/EN, or flag + label.
 - Placement: shortcode, navigation menu, header, or widget; custom CSS.
-- First-visit browser-language detection and remembered manual selection.
+- First-visit browser-language detection and remembered manual selection across the entire site, including when automatic detection is disabled.
+- English routes for the front page, posts, pages and categories; missing translations do not break navigation.
+- Language-aware internal links in menus, WordPress-generated permalinks and post content.
+- Extended dictionary matching for contextual/plural WordPress strings and standard block headings, paragraphs and buttons.
 - hreflang and canonical support for posts, pages and translated category archives.
 - Category archive language switching that preserves the current category URL; category name and description translations are stored as term metadata.
 - English site name and tagline fields plus a manual Ukrainian-to-English dictionary for menu labels, widget headings and theme/system strings.
@@ -43,7 +46,7 @@ No PayBox API secret is embedded in the plugin.
 
 ## Build and release
 
-Current plugin version: **1.2.0**.
+Current plugin version: **1.3.0**.
 
 Run `php build/package.php` to create:
 
@@ -59,6 +62,12 @@ GitHub Actions creates both release archives when a `v*` tag is pushed. A separa
 
 WordPress 6.2+, PHP 7.4+. The plugin checks capabilities and nonces for editor actions, sanitizes saved content and escapes output. The OpenAI key is never printed into public page source.
 
+
+## Site-wide language navigation (1.3.0)
+
+A manual language choice is saved for 30 days and is applied on subsequent requests. WordPress-generated internal links, menu links and recognized internal links in post content keep visitors in the selected language. English routes remain valid even if a particular item has not yet been translated; until its English text is generated, the original text is used as a fallback rather than returning a 404. Search-engine crawlers are not redirected by browser-language detection.
+
+The system dictionary can match regular, context-aware and plural WordPress strings, menu labels, classic widget titles and standard content-block text. Dynamic text that a theme or plugin outputs without WordPress translation hooks still needs a corresponding dictionary entry or an explicit integration.
 
 ## Category and system translations (1.2.0)
 
