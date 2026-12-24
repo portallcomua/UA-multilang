@@ -2,7 +2,7 @@
 /**
  * Plugin Name: UA Multilang
  * Description: Двомовний сайт українською та англійською без дублювання записів.
- * Version: 1.4.0
+ * Version: 1.4.1
  * Requires at least: 6.2
  * Requires PHP: 7.4
  * Author: UAServer
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'UA_MULTILANG_EDITION' ) ) { define( 'UA_MULTILANG_EDITION', 'pro' ); }
-define( 'UA_MULTILANG_VERSION', '1.4.0' );
+define( 'UA_MULTILANG_VERSION', '1.4.1' );
 define( 'UA_MULTILANG_FILE', __FILE__ );
 define( 'UA_MULTILANG_DIR', plugin_dir_path( __FILE__ ) );
 define( 'UA_MULTILANG_URL', plugin_dir_url( __FILE__ ) );
@@ -1214,7 +1214,7 @@ final class UA_Multilang {
 	}
 
 	public function visual_translate_script() {
-		if ( is_admin() || 'en' !== $this->request_language || ! $this->is_pro() ) { return; }
+		if ( is_admin() || 'en' !== $this->request_language ) { return; }
 		$endpoint = admin_url( 'admin-ajax.php' );
 		$nonce = wp_create_nonce( 'ua_multilang_visual_translate' );
 		?>
@@ -1232,6 +1232,7 @@ final class UA_Multilang {
 			var queued=Object.create(null);
 			var attempted=new WeakMap();
 			var timer=0;
+			var disabled=false;
 			var excluded='script,style,noscript,template,code,pre,textarea,input,select,option,svg,canvas,iframe,button[aria-hidden="true"],[contenteditable="true"],[translate="no"],.notranslate,.ua-multilang-switcher,.entry-content,.wp-block-post-content,.post-content,.post-body,article';
 			function hasCyrillic(value){return /[\u0400-\u04FF]/.test(value);}
 			function clean(value){return String(value||'').replace(/\s+/g,' ').trim();}
@@ -1256,7 +1257,7 @@ final class UA_Multilang {
 				var source=clean(raw);
 				var attemptKey=kind==='attr'?'attr:'+name:'text';
 				var seen=attempted.get(target)||new Set();
-				if(!source||source.length>500||!hasCyrillic(source)||seen.has(attemptKey)){return;}
+				if(disabled||!source||source.length>500||!hasCyrillic(source)||seen.has(attemptKey)){return;}
 				seen.add(attemptKey);attempted.set(target,seen);
 				var job={target:target,kind:kind,name:name,source:source};
 				if(cache[source]){applyJob(job,cache[source]);return;}
@@ -1291,6 +1292,7 @@ final class UA_Multilang {
 				});
 			}
 			function flush(){
+				if(disabled){queue=[];return;}
 				if(timer){window.clearTimeout(timer);timer=0;}
 				if(!queue.length){return;}
 				var batch=queue.splice(0,30),jobs={};
@@ -1300,7 +1302,7 @@ final class UA_Multilang {
 				body.set('nonce',nonce);
 				body.set('texts',JSON.stringify(batch));
 				fetch(endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:body.toString()})
-				.then(function(response){return response.json();})
+				.then(function(response){return response.json().then(function(data){if(response.status===403||response.status===429){disabled=true;queue=[];queued=Object.create(null);return null;}return data;});})
 				.then(function(response){
 					if(!response||!response.success||!response.data||!response.data.translations){return;}
 					var translations=response.data.translations;
@@ -1312,7 +1314,7 @@ final class UA_Multilang {
 					saveCache();
 				})
 				.catch(function(){})
-				.finally(function(){if(queue.length&&!timer){timer=window.setTimeout(flush,250);}});
+				.finally(function(){if(!disabled&&queue.length&&!timer){timer=window.setTimeout(flush,250);}});
 			}
 			scan(document.body);
 			var observer=new MutationObserver(function(records){
