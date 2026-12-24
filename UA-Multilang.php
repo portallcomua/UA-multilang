@@ -348,7 +348,7 @@ final class UA_Multilang {
 			if ( '' !== $target && $target !== $source ) {
 				$settings = get_option( self::OPT_KEY, array() );
 				$raw = isset( $settings['system_dictionary'] ) ? trim( (string) $settings['system_dictionary'] ) : '';
-				$settings['system_dictionary'] = $raw . ( '' !== $raw ? "\\n" : '' ) . $source . ' | ' . $target;
+				$settings['system_dictionary'] = $raw . ( '' !== $raw ? "\n" : '' ) . $source . ' | ' . $target;
 				update_option( self::OPT_KEY, $settings );
 			}
 		}
@@ -360,7 +360,7 @@ final class UA_Multilang {
 		$post = get_post( absint( $post_id ) );
 		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) { return; }
 		$data = $this->translation_for( $post->ID );
-		if ( ! empty( $data['content'] ) && ! empty( $data['title'] ) ) { return; }
+		if ( ! empty( $data['content'] ) && ! empty( $data['title'] ) && ( empty( $data['status'] ) || 'outdated' !== $data['status'] ) ) { return; }
 		$queue = get_option( 'ua_multilang_on_demand_post_queue', array() );
 		if ( ! is_array( $queue ) ) { $queue = array(); }
 		if ( ! in_array( (int) $post->ID, $queue, true ) && count( $queue ) < 300 ) {
@@ -382,7 +382,7 @@ final class UA_Multilang {
 		if ( $post && 'publish' === $post->post_status ) {
 			$existing = $this->translation_for( $post_id );
 			if ( empty( $existing['status'] ) || ! in_array( $existing['status'], array( 'manual', 'needs_review' ), true ) ) {
-				$hash = hash( 'sha256', $post->post_title . "\\n" . $post->post_excerpt . "\\n" . $post->post_content );
+				$hash = hash( 'sha256', $post->post_title . "\n" . $post->post_excerpt . "\n" . $post->post_content );
 				if ( empty( $existing['source_hash'] ) || ! hash_equals( $existing['source_hash'], $hash ) ) {
 					$result = $this->request_translation( $post );
 					if ( ! is_wp_error( $result ) ) {
@@ -434,7 +434,9 @@ final class UA_Multilang {
 	public function filter_site_name( $name ) {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $name; }
 		$settings = get_option( self::OPT_KEY, array() );
-		return ! empty( $settings['site_name_en'] ) ? $settings['site_name_en'] : $name;
+		if ( ! empty( $settings['site_name_en'] ) ) { return $settings['site_name_en']; }
+		$this->queue_system_translation( $name );
+		return $name;
 	}
 
 	public function filter_custom_logo( $html ) {
@@ -450,7 +452,9 @@ final class UA_Multilang {
 	public function filter_site_description( $description ) {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $description; }
 		$settings = get_option( self::OPT_KEY, array() );
-		return ! empty( $settings['site_description_en'] ) ? $settings['site_description_en'] : $description;
+		if ( ! empty( $settings['site_description_en'] ) ) { return $settings['site_description_en']; }
+		$this->queue_system_translation( $description );
+		return $description;
 	}
 
 	public function filter_login_url( $login_url, $redirect, $force_reauth ) {
@@ -1010,6 +1014,7 @@ final class UA_Multilang {
 		$map = $this->system_translation_map();
 		if ( isset( $map[ $text ] ) ) { return $map[ $text ]; }
 		if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
+		$this->queue_system_translation( $translated );
 		$this->queue_system_translation( $text );
 		return $translated;
 	}
@@ -1020,6 +1025,7 @@ final class UA_Multilang {
 		$key = 1 === (int) $number ? $single : $plural;
 		if ( isset( $map[ $key ] ) ) { return $map[ $key ]; }
 		if ( isset( $map[ $translation ] ) ) { return $map[ $translation ]; }
+		$this->queue_system_translation( $translation );
 		$this->queue_system_translation( $key );
 		return $translation;
 	}
@@ -1027,7 +1033,6 @@ final class UA_Multilang {
 	public function filter_rendered_block_text( $content, $block ) {
 		if ( 'en' !== $this->request_language || is_admin() || ! is_array( $block ) ) { return $content; }
 		$map = $this->system_translation_map();
-		if ( ! $map ) { return $content; }
 		$name = isset( $block['blockName'] ) ? $block['blockName'] : '';
 		if ( in_array( $name, array( 'core/heading', 'core/paragraph', 'core/button', 'core/quote', 'core/pullquote', 'core/list', 'core/legacy-widget', 'core/widget-group' ), true ) ) {
 			foreach ( $map as $source => $target ) { $content = str_replace( $source, $target, $content ); }
@@ -1509,9 +1514,10 @@ final class UA_Multilang {
 			$map = $this->system_translation_map();
 			if ( isset( $map[ $original ] ) ) { return $map[ $original ]; }
 			if ( isset( $map[ $translated ] ) ) { return $map[ $translated ]; }
+			$this->queue_system_translation( $translated );
+			$this->queue_system_translation( $original );
 			return $translated;
 		}
-		if ( ! is_admin() && 'en' === $this->request_language ) { $this->queue_system_translation( $original ); }
 		if ( ! is_admin() || 'ua-multilang' !== $domain || 0 !== strpos( strtolower( (string) get_locale() ), 'uk' ) ) { return $translated; }
 		$map = array(
 			'UA Multilang — English version' => 'UA Multilang — англійська версія',
