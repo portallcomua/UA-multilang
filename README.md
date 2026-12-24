@@ -45,7 +45,7 @@ No PayBox API secret is embedded in the plugin.
 
 ## Build and release
 
-Current plugin version: **1.4.0**.
+Current plugin version: **1.4.1**.
 
 Run `php build/package.php` to create:
 
@@ -62,11 +62,11 @@ GitHub Actions creates both release archives when a `v*` tag is pushed. A separa
 WordPress 6.2+, PHP 7.4+. The plugin checks capabilities and nonces for editor actions, sanitizes saved content and escapes output. The OpenAI key is never printed into public page source.
 
 
-## Site-wide language navigation and visual interface translation (1.4.0)
+## Site-wide language navigation and visual interface translation (1.4.1)
 
 A manual language choice is saved for 30 days and is applied on subsequent requests. WordPress-generated internal links, menu links and recognized internal links in post content keep visitors in the selected language. English routes remain valid even if a particular item has not yet been translated; until its English text is generated, the original text is used as a fallback rather than returning a 404. Search-engine crawlers are not redirected by browser-language detection.
 
-On PRO sites, saved post/page translations remain in WordPress post metadata. The rest of the visible interface is translated at display time: the browser scans rendered text and selected accessibility/form attributes, sends short batches to the central AI translation service, and applies the returned English text without changing the source content. A MutationObserver also detects menus, widgets and other elements inserted after the initial page load. Interface translations are not written to WordPress options, post metadata, term metadata or comment metadata; a bounded phrase cache is kept only in the visitor's browser storage. The main post/page content is excluded from this visual pass because its English version is stored separately.
+The visual translation script does not block page rendering while checking the license; the AJAX translation endpoint verifies PRO before using the central AI service. On PRO sites, saved post/page translations remain in WordPress post metadata. The rest of the visible interface is translated at display time: the browser scans rendered text and selected accessibility/form attributes, sends short batches to the central AI translation service, and applies the returned English text without changing the source content. A MutationObserver also detects menus, widgets and other elements inserted after the initial page load. Interface translations are not written to WordPress options, post metadata, term metadata or comment metadata; a bounded phrase cache is kept only in the visitor's browser storage. The main post/page content is excluded from this visual pass because its English version is stored separately.
 
 This approach does not require administrators to maintain a list of menu items, widget titles or system strings. New and changed interface text is picked up automatically. Text rendered inside canvas/iframes or deliberately excluded code/editor regions cannot be translated by the DOM layer.
 
