@@ -173,6 +173,7 @@ final class UA_Multilang {
 			if ( $term && ! is_wp_error( $term ) ) {
 				$term_url = get_term_link( $term );
 				$term_path = ! is_wp_error( $term_url ) ? trim( (string) wp_parse_url( $term_url, PHP_URL_PATH ), '/' ) : '';
+				$term_path = preg_replace( '~/en/?$~', '', $term_path );
 				$requested_path = trim( (string) wp_parse_url( home_url( '/' . $path . '/' ), PHP_URL_PATH ), '/' );
 				$term_data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
 				if ( $term_path === $requested_path ) {
@@ -235,7 +236,7 @@ final class UA_Multilang {
 	private function rewrite_internal_content_links( $content ) {
 		if ( 'en' !== $this->request_language || is_admin() || false === strpos( $content, 'href=' ) ) { return $content; }
 		$site_host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		return preg_replace_callback( '/href=("|\\\')(.*?)\\1/i', function( $match ) use ( $site_host ) {
+		return preg_replace_callback( '/href=(["\'])(.*?)\\1/i', function( $match ) use ( $site_host ) {
 			$original = html_entity_decode( $match[2], ENT_QUOTES, get_bloginfo( 'charset' ) ?: 'UTF-8' );
 			$host = strtolower( (string) wp_parse_url( $original, PHP_URL_HOST ) );
 			if ( $host && $host !== $site_host ) { return $match[0]; }
