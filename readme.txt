@@ -66,7 +66,7 @@ No. Checkout and license status are handled by UA Project Manager PayBox.
 
 = 1.2.0 =
 * Fix language switching on category archives; keep the visitor on the same category URL.
-* Add English category name and description fields and background AI translation when a category is saved without a manual English name (PRO).
+* Add English category name and description fields plus a background bulk category translation queue (PRO); existing/manual category translations are skipped.
 * Translate category archive headings and descriptions and expose category language alternates.
 * Add English site name and tagline settings and a manual dictionary for menu labels, widget headings and other system strings.
 * Add cached background translations for newly approved comments (PRO); source comments are preserved.
