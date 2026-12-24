@@ -1074,6 +1074,11 @@ final class UA_Multilang {
 				$en_url = is_front_page() ? home_url( '/en/' ) : trailingslashit( $uk_url ) . 'en/';
 			}
 		}
+		if ( ! $en_url && ! is_404() ) {
+			$uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/';
+			$uk_url = home_url( $uri );
+			$en_url = $uk_url;
+		}
 		$settings = get_option( self::OPT_KEY, array() );
 		$style = $settings['switcher_style'] ?? 'flag_label';
 		$current = 'en' === $this->request_language ? 'en' : 'uk';
