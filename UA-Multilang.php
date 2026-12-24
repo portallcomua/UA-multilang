@@ -285,14 +285,18 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || ! is_category() ) { return $title; }
 		$term = get_queried_object();
 		$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
-		return is_array( $data ) && ! empty( $data['name'] ) ? $data['name'] : $title;
+		if ( is_array( $data ) && ! empty( $data['name'] ) ) { return $data['name']; }
+		if ( $term instanceof WP_Term && ! wp_next_scheduled( 'ua_multilang_translate_category', array( (int) $term->term_id ) ) ) { wp_schedule_single_event( time() + 10, 'ua_multilang_translate_category', array( (int) $term->term_id ) ); }
+		return $title;
 	}
 
 	public function filter_archive_description( $description ) {
 		if ( 'en' !== $this->request_language || ! is_category() ) { return $description; }
 		$term = get_queried_object();
 		$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
-		return is_array( $data ) && ! empty( $data['description'] ) ? wp_kses_post( $data['description'] ) : $description;
+		if ( is_array( $data ) && ! empty( $data['description'] ) ) { return wp_kses_post( $data['description'] ); }
+		if ( $term instanceof WP_Term && ! wp_next_scheduled( 'ua_multilang_translate_category', array( (int) $term->term_id ) ) ) { wp_schedule_single_event( time() + 10, 'ua_multilang_translate_category', array( (int) $term->term_id ) ); }
+		return $description;
 	}
 
 	public function category_add_fields() {
@@ -435,8 +439,9 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $name; }
 		$settings = get_option( self::OPT_KEY, array() );
 		if ( ! empty( $settings['site_name_en'] ) ) { return $settings['site_name_en']; }
+		$translated = $this->filter_system_text( $name );
 		$this->queue_system_translation( $name );
-		return $name;
+		return $translated;
 	}
 
 	public function filter_custom_logo( $html ) {
@@ -453,8 +458,9 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $description; }
 		$settings = get_option( self::OPT_KEY, array() );
 		if ( ! empty( $settings['site_description_en'] ) ) { return $settings['site_description_en']; }
+		$translated = $this->filter_system_text( $description );
 		$this->queue_system_translation( $description );
-		return $description;
+		return $translated;
 	}
 
 	public function filter_login_url( $login_url, $redirect, $force_reauth ) {
@@ -535,11 +541,12 @@ final class UA_Multilang {
 		$term = get_term( $term_id, 'category' );
 		if ( ! $term || is_wp_error( $term ) ) { return; }
 		$existing = get_term_meta( $term_id, '_ua_multilang_term_en', true );
-		if ( is_array( $existing ) && ! empty( $existing['name'] ) ) { return; }
+		$existing = is_array( $existing ) ? $existing : array();
+		if ( ! empty( $existing['name'] ) && ! empty( $existing['description'] ) ) { return; }
 		$fake = new WP_Post( (object) array( 'ID' => 0, 'post_title' => $term->name, 'post_excerpt' => $term->description, 'post_content' => $term->description ? $term->description : $term->name, 'post_type' => 'post', 'post_status' => 'publish' ) );
 		$result = $this->request_translation( $fake );
 		if ( ! is_wp_error( $result ) && ! empty( $result['title'] ) ) {
-			update_term_meta( $term_id, '_ua_multilang_term_en', array( 'name' => $result['title'], 'description' => $result['content'], 'status' => 'auto', 'updated' => current_time( 'mysql' ) ) );
+			update_term_meta( $term_id, '_ua_multilang_term_en', array( 'name' => ! empty( $existing['name'] ) ? $existing['name'] : $result['title'], 'description' => ! empty( $existing['description'] ) ? $existing['description'] : $result['content'], 'status' => ! empty( $existing['status'] ) && 'manual' === $existing['status'] ? 'manual' : 'auto', 'updated' => current_time( 'mysql' ) ) );
 		}
 	}
 
@@ -552,7 +559,7 @@ final class UA_Multilang {
 		$queue = array();
 		foreach ( $terms as $term_id ) {
 			$data = get_term_meta( $term_id, '_ua_multilang_term_en', true );
-			if ( is_array( $data ) && ! empty( $data['name'] ) ) { continue; }
+			if ( is_array( $data ) && ! empty( $data['name'] ) && ! empty( $data['description'] ) ) { continue; }
 			$queue[] = (int) $term_id;
 		}
 		$state = array( 'status' => $queue ? 'running' : 'completed', 'ids' => $queue, 'total' => count( $queue ), 'processed' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => array() );
@@ -582,7 +589,7 @@ final class UA_Multilang {
 		$before = get_term_meta( $term_id, '_ua_multilang_term_en', true );
 		$this->run_category_translation( $term_id );
 		$after = get_term_meta( $term_id, '_ua_multilang_term_en', true );
-		if ( is_array( $after ) && ! empty( $after['name'] ) && ( ! is_array( $before ) || empty( $before['name'] ) ) ) {
+		if ( is_array( $after ) && ! empty( $after['name'] ) && ! empty( $after['description'] ) && ( ! is_array( $before ) || empty( $before['name'] ) || empty( $before['description'] ) ) ) {
 			$state['processed']++;
 		} else {
 			$state['failed']++;
