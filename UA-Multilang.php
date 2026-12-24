@@ -470,18 +470,15 @@ final class UA_Multilang {
 
 	public function filter_login_url( $login_url, $redirect, $force_reauth ) {
 		if ( 'en' !== $this->request_language || empty( $redirect ) ) { return $login_url; }
-		$redirect = esc_url_raw( $redirect );
+		$redirect = esc_url_raw( preg_replace( '~/en/?(?=([?#]|$))~', '/', $redirect ) );
 		$post_id = url_to_postid( $redirect );
 		if ( $post_id ) { $redirect = trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( $post_id ) ) ) . 'en/'; } else {
 			$path = trim( (string) wp_parse_url( $redirect, PHP_URL_PATH ), '/' );
 			$parts = explode( '/', $path );
 			$term = get_term_by( 'slug', sanitize_title( end( $parts ) ), 'category' );
 			if ( $term && ! is_wp_error( $term ) ) {
-				$data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
 				$term_url = get_term_link( $term );
-				if ( is_array( $data ) && ! empty( $data['name'] ) && ! is_wp_error( $term_url ) ) {
-					$redirect = trailingslashit( $term_url ) . 'en/';
-				}
+				if ( ! is_wp_error( $term_url ) ) { $redirect = trailingslashit( preg_replace( '~/en/?$~', '/', $term_url ) ) . 'en/'; }
 			}
 		}
 		return add_query_arg( 'redirect_to', $redirect, remove_query_arg( 'redirect_to', $login_url ) );
@@ -498,12 +495,9 @@ final class UA_Multilang {
 			$source_redirect = preg_replace( '~/en/?$~', '/', $redirect_url );
 			$redirect_post_id = url_to_postid( $source_redirect );
 			if ( $redirect_post_id ) {
-				$redirect_translation = $this->translation_for( $redirect_post_id );
-				if ( ! empty( $redirect_translation['title'] ) || ! empty( $redirect_translation['content'] ) ) {
-					$query[ $redirect_key ] = trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( $redirect_post_id ) ) ) . 'en/';
-					$url = add_query_arg( $query, remove_query_arg( array( 'redirect', 'redirect_to' ), $url ) );
-					$atts['href'] = $url;
-				}
+				$query[ $redirect_key ] = trailingslashit( preg_replace( '~/en/?$~', '/', get_permalink( $redirect_post_id ) ) ) . 'en/';
+				$url = add_query_arg( $query, remove_query_arg( array( 'redirect', 'redirect_to' ), $url ) );
+				$atts['href'] = $url;
 			}
 		}
 		$slug_path = trim( (string) wp_parse_url( $url, PHP_URL_PATH ), '/' );
