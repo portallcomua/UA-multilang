@@ -516,7 +516,7 @@ final class UA_Multilang {
 			'auto_detect' => ( ! isset( $input['language_mode'] ) || 'off' !== $input['language_mode'] ) ? 1 : 0,
 			'auto_translate' => isset( $input['auto_translate'] ) ? 1 : 0,
 			'custom_css' => isset( $input['custom_css'] ) ? sanitize_textarea_field( $input['custom_css'] ) : '',
-removed settings sanitization		);
+		);
 	}
 
 	public function settings_page() {
