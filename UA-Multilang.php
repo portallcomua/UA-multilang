@@ -53,6 +53,7 @@ final class UA_Multilang {
 		add_filter( 'widget_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'nav_menu_item_title', array( $this, 'filter_system_text' ), 20 );
 		add_filter( 'nav_menu_link_attributes', array( $this, 'translate_menu_link' ), 20, 4 );
+		add_filter( 'login_url', array( $this, 'filter_login_url' ), 20, 3 );
 		add_filter( 'option_blogname', array( $this, 'filter_site_name' ), 20 );
 		add_filter( 'option_blogdescription', array( $this, 'filter_site_description' ), 20 );
 		add_filter( 'get_comment_text', array( $this, 'filter_comment_text' ), 20, 3 );
@@ -279,6 +280,30 @@ final class UA_Multilang {
 		if ( 'en' !== $this->request_language || is_admin() ) { return $description; }
 		$settings = get_option( self::OPT_KEY, array() );
 		return ! empty( $settings['site_description_en'] ) ? $settings['site_description_en'] : $description;
+	}
+
+	public function filter_login_url( $login_url, $redirect, $force_reauth ) {
+		if ( 'en' !== $this->request_language || empty( $redirect ) ) { return $login_url; }
+		$redirect = esc_url_raw( $redirect );
+		$post_id = url_to_postid( $redirect );
+		if ( $post_id ) {
+			$data = $this->translation_for( $post_id );
+			if ( ! empty( $data['title'] ) || ! empty( $data['content'] ) ) {
+				$redirect = trailingslashit( get_permalink( $post_id ) ) . 'en/';
+			}
+		} else {
+			$path = trim( (string) wp_parse_url( $redirect, PHP_URL_PATH ), '/' );
+			$parts = explode( '/', $path );
+			$term = get_term_by( 'slug', sanitize_title( end( $parts ) ), 'category' );
+			if ( $term && ! is_wp_error( $term ) ) {
+				$data = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
+				$term_url = get_term_link( $term );
+				if ( is_array( $data ) && ! empty( $data['name'] ) && ! is_wp_error( $term_url ) ) {
+					$redirect = trailingslashit( $term_url ) . 'en/';
+				}
+			}
+		}
+		return add_query_arg( 'redirect_to', $redirect, remove_query_arg( 'redirect_to', $login_url ) );
 	}
 
 	public function translate_menu_link( $atts, $item, $args, $depth ) {
@@ -779,6 +804,20 @@ final class UA_Multilang {
 			echo '<xhtml:link rel="alternate" hreflang="en" href="' . esc_url( $en ) . '" />';
 			echo "</url>\n";
 		}
+		$terms = get_terms( array( 'taxonomy' => 'category', 'hide_empty' => true ) );
+		if ( ! is_wp_error( $terms ) ) {
+			foreach ( $terms as $term ) {
+				$translation = get_term_meta( $term->term_id, '_ua_multilang_term_en', true );
+				if ( ! is_array( $translation ) || empty( $translation['name'] ) ) { continue; }
+				$uk = get_term_link( $term );
+				if ( is_wp_error( $uk ) ) { continue; }
+				$en = trailingslashit( $uk ) . 'en/';
+				echo "<url><loc>" . esc_xml( $en ) . "</loc>";
+				echo '<xhtml:link rel="alternate" hreflang="uk" href="' . esc_url( $uk ) . '" />';
+				echo '<xhtml:link rel="alternate" hreflang="en" href="' . esc_url( $en ) . '" />';
+				echo "</url>\n";
+			}
+		}
 		echo "</urlset>";
 		exit;
 	}
@@ -823,13 +862,25 @@ final class UA_Multilang {
 
 
 	public function filter_seo_title( $title ) {
-		if ( 'en' !== $this->request_language || ! is_singular( array( 'post', 'page' ) ) ) { return $title; }
+		if ( 'en' !== $this->request_language ) { return $title; }
+		if ( is_category() ) {
+			$term = get_queried_object();
+			$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
+			return is_array( $data ) && ! empty( $data['name'] ) ? $data['name'] : $title;
+		}
+		if ( ! is_singular( array( 'post', 'page' ) ) ) { return $title; }
 		$data = $this->translation_for( get_queried_object_id() );
 		return ! empty( $data['title'] ) ? $data['title'] : $title;
 	}
 
 	public function filter_seo_description( $description ) {
-		if ( 'en' !== $this->request_language || ! is_singular( array( 'post', 'page' ) ) ) { return $description; }
+		if ( 'en' !== $this->request_language ) { return $description; }
+		if ( is_category() ) {
+			$term = get_queried_object();
+			$data = ( $term instanceof WP_Term ) ? get_term_meta( $term->term_id, '_ua_multilang_term_en', true ) : array();
+			return is_array( $data ) && ! empty( $data['description'] ) ? wp_strip_all_tags( $data['description'] ) : $description;
+		}
+		if ( ! is_singular( array( 'post', 'page' ) ) ) { return $description; }
 		$data = $this->translation_for( get_queried_object_id() );
 		return ! empty( $data['excerpt'] ) ? $data['excerpt'] : $description;
 	}
