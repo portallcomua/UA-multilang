@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.6
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,8 @@ Features:
 * English translation fields in the original post editor.
 * Language switcher: flags, dropdown, UK/EN codes, or flag + language name.
 * Switcher placement by shortcode, navigation menu, header area, or widget area.
-* Optional browser-language detection and remembered visitor choice.
+* Automatic language selection by browser/device language, with an optional regional time-zone fallback and a remembered manual choice.
+* Bulk translation buttons for all published posts or all published pages, processed through a resumable background queue without overwriting manual translations.
 * hreflang and canonical support.
 * English translation sitemap.
 * Compatibility filters for Yoast SEO and Rank Math.
@@ -58,6 +59,13 @@ AI provider settings and API credentials are managed centrally in UA Project Man
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.1.0 =
+* Add separate one-click bulk translation for all published posts and all published pages.
+* Process bulk translations sequentially in a background queue; retain progress and errors, and skip current or manually edited translations.
+* Add automatic language modes: browser/device language, browser language plus regional time zone, force Ukrainian, force English, or disabled.
+* Keep a visitor's manual language choice for 30 days and avoid redirecting search engine crawlers.
+
 
 = 1.0.4 =
 * Enforce the Free translation quota from the central UA Project Manager plan and show an admin notice when the allowance is exhausted.
