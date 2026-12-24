@@ -4,7 +4,7 @@ Tags: multilingual, translation, ukrainian, english, ai
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,11 @@ Features:
 * Switcher placement by shortcode, navigation menu, header area, or widget area.
 * Automatic language selection by browser/device language, with an optional regional time-zone fallback and a remembered manual choice.
 * Bulk translation buttons for all published posts or all published pages, processed through a resumable background queue without overwriting manual translations.
-* hreflang and canonical support.
+* English category archive routes using the original category URL plus /en/, with translated archive names and descriptions.
+* Language switcher preserves the current category archive instead of falling back to the front page.
+* English site name and tagline fields, plus a manual system dictionary for theme, menu and widget labels.
+* Background translation of newly approved comments for PRO sites; original comments remain unchanged.
+* hreflang and canonical support for translated categories and posts.
 * English translation sitemap.
 * Compatibility filters for Yoast SEO and Rank Math.
 * Optional AI translation uses the centrally configured provider in UA Project Manager; no API key is entered in this plugin.
@@ -59,6 +63,14 @@ AI provider settings and API credentials are managed centrally in UA Project Man
 No. Checkout and license status are handled by UA Project Manager PayBox.
 
 == Changelog ==
+
+= 1.2.0 =
+* Fix language switching on category archives; keep the visitor on the same category URL.
+* Add English category name and description fields and background AI translation when a category is saved without a manual English name (PRO).
+* Translate category archive headings and descriptions and expose category language alternates.
+* Add English site name and tagline settings and a manual dictionary for menu labels, widget headings and other system strings.
+* Add cached background translations for newly approved comments (PRO); source comments are preserved.
+
 
 = 1.1.0 =
 * Add separate one-click bulk translation for all published posts and all published pages.
