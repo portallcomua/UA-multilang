@@ -751,7 +751,7 @@ final class UA_Multilang {
 			function readCookie(){var m=document.cookie.match(new RegExp('(?:^|; )'+cookieName+'=([^;]*)'));return m?decodeURIComponent(m[1]):'';}
 			function saveChoice(lang){document.cookie=cookieName+'='+encodeURIComponent(lang)+'; path=/; max-age=2592000; SameSite=Lax';}
 			document.addEventListener('click',function(event){var link=event.target.closest?event.target.closest('.ua-multilang-switcher a[hreflang]'):null;if(link){saveChoice(link.getAttribute('hreflang'));}});
-			var select=document.querySelector('.ua-multilang-switcher-label select');if(select){select.addEventListener('change',function(){saveChoice(this.value.indexOf('/en/')!==-1?'en':'uk');});}
+			var select=document.querySelector('.ua-multilang-switcher-label select');if(select){select.addEventListener('change',function(){saveChoice(this.value.indexOf('/en/')!==-1?'en':'uk');},true);}
 			var saved=readCookie();if(saved==='uk'||saved==='en'){return;}
 			if(/bot|crawler|spider|slurp|googlebot|bingbot/i.test(navigator.userAgent)){return;}
 			var mode=<?php echo wp_json_encode( $mode ); ?>;
