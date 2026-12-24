@@ -64,6 +64,9 @@ final class UA_Multilang {
 		add_action( 'comment_post', array( $this, 'schedule_comment_translation' ), 20, 3 );
 		add_action( 'ua_multilang_translate_comment', array( $this, 'run_comment_translation' ), 10, 1 );
 		add_action( 'ua_multilang_translate_category', array( $this, 'run_category_translation' ), 10, 1 );
+		add_action( 'wp_ajax_ua_multilang_category_bulk_start', array( $this, 'ajax_category_bulk_start' ) );
+		add_action( 'wp_ajax_ua_multilang_category_bulk_status', array( $this, 'ajax_category_bulk_status' ) );
+		add_action( 'ua_multilang_category_bulk_worker', array( $this, 'run_category_bulk_worker' ) );
 
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
 		add_action( 'save_post', array( $this, 'save_translation' ), 10, 2 );
@@ -361,6 +364,57 @@ final class UA_Multilang {
 		}
 	}
 
+	public function ajax_category_bulk_start() {
+		check_ajax_referer( 'ua_multilang_bulk', 'nonce' );
+		if ( ! current_user_can( 'manage_categories' ) ) { wp_send_json_error( array( 'message' => 'Недостатньо прав.' ), 403 ); }
+		if ( ! $this->is_pro() ) { wp_send_json_error( array( 'message' => 'Масовий переклад категорій доступний у PRO.' ), 403 ); }
+		$terms = get_terms( array( 'taxonomy' => 'category', 'hide_empty' => false, 'fields' => 'ids' ) );
+		if ( is_wp_error( $terms ) ) { wp_send_json_error( array( 'message' => $terms->get_error_message() ), 500 ); }
+		$queue = array();
+		foreach ( $terms as $term_id ) {
+			$data = get_term_meta( $term_id, '_ua_multilang_term_en', true );
+			if ( is_array( $data ) && ! empty( $data['name'] ) ) { continue; }
+			$queue[] = (int) $term_id;
+		}
+		$state = array( 'status' => $queue ? 'running' : 'completed', 'ids' => $queue, 'total' => count( $queue ), 'processed' => 0, 'skipped' => 0, 'failed' => 0, 'errors' => array() );
+		update_option( 'ua_multilang_category_bulk_queue', $state, false );
+		if ( $queue ) { wp_schedule_single_event( time() + 2, 'ua_multilang_category_bulk_worker' ); }
+		wp_send_json_success( array( 'message' => $queue ? 'Чергу перекладу категорій запущено.' : 'Усі категорії вже мають англійські назви.', 'total' => count( $queue ) ) );
+	}
+
+	public function ajax_category_bulk_status() {
+		check_ajax_referer( 'ua_multilang_bulk', 'nonce' );
+		if ( ! current_user_can( 'manage_categories' ) ) { wp_send_json_error( array( 'message' => 'Недостатньо прав.' ), 403 ); }
+		$state = get_option( 'ua_multilang_category_bulk_queue', array() );
+		if ( ! is_array( $state ) || empty( $state ) ) { $state = array( 'status' => 'idle', 'total' => 0, 'processed' => 0, 'failed' => 0, 'errors' => array() ); }
+		$state['message'] = 'running' === ( $state['status'] ?? '' ) ? 'Переклад категорій виконується у фоні.' : ( 'completed' === ( $state['status'] ?? '' ) ? 'Переклад категорій завершено.' : 'Черга ще не запускалася.' );
+		wp_send_json_success( $state );
+	}
+
+	public function run_category_bulk_worker() {
+		if ( get_transient( 'ua_multilang_category_bulk_lock' ) ) { return; }
+		set_transient( 'ua_multilang_category_bulk_lock', 1, 3 * MINUTE_IN_SECONDS );
+		$state = get_option( 'ua_multilang_category_bulk_queue', array() );
+		if ( ! is_array( $state ) || 'running' !== ( $state['status'] ?? '' ) || empty( $state['ids'] ) ) {
+			delete_transient( 'ua_multilang_category_bulk_lock' );
+			return;
+		}
+		$term_id = (int) array_shift( $state['ids'] );
+		$before = get_term_meta( $term_id, '_ua_multilang_term_en', true );
+		$this->run_category_translation( $term_id );
+		$after = get_term_meta( $term_id, '_ua_multilang_term_en', true );
+		if ( is_array( $after ) && ! empty( $after['name'] ) && ( ! is_array( $before ) || empty( $before['name'] ) ) ) {
+			$state['processed']++;
+		} else {
+			$state['failed']++;
+			$state['errors'][] = 'Категорія #' . $term_id . ': переклад не створено або сервіс повернув порожню відповідь.';
+		}
+		if ( empty( $state['ids'] ) ) { $state['status'] = 'completed'; $state['finished'] = current_time( 'mysql' ); }
+		update_option( 'ua_multilang_category_bulk_queue', $state, false );
+		delete_transient( 'ua_multilang_category_bulk_lock' );
+		if ( 'running' === $state['status'] ) { wp_schedule_single_event( time() + 3, 'ua_multilang_category_bulk_worker' ); }
+	}
+
 	public function add_meta_box() {
 		foreach ( array( 'post', 'page' ) as $type ) {
 			add_meta_box( 'ua-multilang-box', __( 'UA Multilang — English version', 'ua-multilang' ), array( $this, 'render_meta_box' ), $type, 'normal', 'high' );
@@ -591,6 +645,8 @@ final class UA_Multilang {
 			<h2><?php echo esc_html( $t( 'Масовий переклад', 'Bulk translation' ) ); ?></h2>
 			<p><?php echo esc_html( $t( 'Запустіть переклад усіх опублікованих матеріалів відповідного типу. Уже готові актуальні та вручну відредаговані переклади не перезаписуються.', 'Translate all published content of the selected type. Current translations and manually edited translations are never overwritten.' ) ); ?></p>
 			<p><button type="button" class="button button-primary ua-multilang-bulk-start" data-type="post"><?php echo esc_html( $t( 'Перекласти всі записи', 'Translate all posts' ) ); ?></button> <button type="button" class="button button-primary ua-multilang-bulk-start" data-type="page"><?php echo esc_html( $t( 'Перекласти всі сторінки', 'Translate all pages' ) ); ?></button></p>
+			<p><button type="button" class="button button-secondary" id="ua-multilang-category-bulk"><?php echo esc_html( $t( 'Перекласти всі категорії (PRO)', 'Translate all categories (PRO)' ) ); ?></button> <span id="ua-multilang-category-status" aria-live="polite"></span></p>
+			<script>(function(){var b=document.getElementById('ua-multilang-category-bulk'),s=document.getElementById('ua-multilang-category-status');if(!b||b.dataset.bound){return;}b.dataset.bound='1';var nonce=<?php echo wp_json_encode( wp_create_nonce( 'ua_multilang_bulk' ) ); ?>;function call(action){var p=new URLSearchParams({action:action,nonce:nonce});return fetch(ajaxurl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p.toString()}).then(function(r){return r.json();}).then(function(r){if(!r.success){throw new Error(r.data&&r.data.message?r.data.message:'Request failed');}return r.data;});}function poll(){call('ua_multilang_category_bulk_status').then(function(d){s.textContent=d.message+' '+d.processed+'/'+d.total+'; errors: '+d.failed;if(d.status==='running'){window.setTimeout(poll,3000);}else{b.disabled=false;}}).catch(function(e){s.textContent=e.message;b.disabled=false;});}b.addEventListener('click',function(){if(!window.confirm('Запустити фоновий переклад усіх категорій без наявного англійського перекладу?')){return;}b.disabled=true;s.textContent='Запуск черги…';call('ua_multilang_category_bulk_start').then(function(d){s.textContent=d.message;poll();}).catch(function(e){s.textContent=e.message;b.disabled=false;});});})();</script>
 			<div id="ua-multilang-bulk-status" class="notice notice-info inline" style="display:none;padding:10px 14px;max-width:760px"><p class="ua-multilang-bulk-message"></p><div style="height:10px;background:#dcdcde;border-radius:8px;overflow:hidden"><div class="ua-multilang-bulk-bar" style="height:10px;width:0;background:#2271b1"></div></div><p class="ua-multilang-bulk-details"></p><ul class="ua-multilang-bulk-errors"></ul></div>
 			<script>(function(){var box=document.getElementById('ua-multilang-bulk-status');if(!box||box.dataset.bound){return;}box.dataset.bound='1';var msg=box.querySelector('.ua-multilang-bulk-message'),details=box.querySelector('.ua-multilang-bulk-details'),bar=box.querySelector('.ua-multilang-bulk-bar'),errors=box.querySelector('.ua-multilang-bulk-errors'),nonce=<?php echo wp_json_encode( wp_create_nonce( 'ua_multilang_bulk' ) ); ?>;function call(action,data){var p=new URLSearchParams(Object.assign({action:action,nonce:nonce},data||{}));return fetch(ajaxurl,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:p.toString()}).then(function(r){return r.json();}).then(function(r){if(!r.success){throw new Error(r.data&&r.data.message?r.data.message:'Request failed');}return r.data;});}function poll(){call('ua_multilang_bulk_status').then(function(d){box.style.display='block';msg.textContent=d.message;var pct=d.total?Math.round((d.processed/d.total)*100):100;bar.style.width=pct+'%';details.textContent=d.processed+' / '+d.total+' · '+<?php echo wp_json_encode( $t( 'пропущено', 'skipped' ) ); ?>+': '+d.skipped+' · '+<?php echo wp_json_encode( $t( 'помилок', 'errors' ) ); ?>+': '+d.failed;errors.innerHTML='';(d.errors||[]).slice(-5).forEach(function(e){var li=document.createElement('li');li.textContent=e;errors.appendChild(li);});if(d.status==='running'){window.setTimeout(poll,3000);}else{document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(b){b.disabled=false;});}}).catch(function(e){msg.textContent=e.message;});}document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(btn){btn.addEventListener('click',function(){var type=btn.dataset.type,label=type==='post'?<?php echo wp_json_encode( $t( 'усі опубліковані записи', 'all published posts' ) ); ?>:<?php echo wp_json_encode( $t( 'усі опубліковані сторінки', 'all published pages' ) ); ?>;if(!window.confirm(<?php echo wp_json_encode( $t( 'Запустити фоновий переклад: ', 'Start background translation for ' ) ); ?>+label+'?')){return;}document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(b){b.disabled=true;});box.style.display='block';msg.textContent=<?php echo wp_json_encode( $t( 'Запускаємо чергу…', 'Starting queue…' ) ); ?>;call('ua_multilang_bulk_start',{type:type}).then(function(d){msg.textContent=d.message;poll();}).catch(function(e){msg.textContent=e.message;document.querySelectorAll('.ua-multilang-bulk-start').forEach(function(b){b.disabled=false;});});});});poll();})();</script>
 			<hr><p><strong><?php echo esc_html( $t( 'Шорткод перемикача:', 'Switcher shortcode:' ) ); ?></strong> <code>[ua_multilang_switcher]</code></p>
